@@ -152,15 +152,113 @@ def copiaza_in(cale: Path, folder_dest: Path, *, suprascrie: bool = False, liber
             "verificat_sha256": True}
 
 
-def scoate(unitate: str) -> bool:
-    """Scoatere în siguranță prin Explorer („Eject”); True dacă unitatea a dispărut."""
+_VETO = {
+    1: "un dispozitiv vechi (legacy)", 2: "o închidere în curs", 3: "o aplicație Windows",
+    4: "un serviciu Windows", 5: "un fișier deschis", 6: "volumul de pe stick (un fișier sau folder de pe el e deschis)",
+    7: "driverul", 8: "o cerere nepermisă", 9: "alimentarea", 10: "un dispozitiv care nu se poate dezactiva",
+    11: "un driver vechi", 12: "lipsa drepturilor",
+}
+
+
+def _cm_scoate(unitate: str) -> tuple[bool, str]:
+    """CM_Request_Device_EjectW pe discul stickului și apoi pe părintele lui (ca „Safely Remove
+    Hardware”). Întoarce (reușit, motivul refuzului)."""
+    from ctypes import wintypes as W
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    sa = ctypes.WinDLL("setupapi", use_last_error=True)
+    cm = ctypes.WinDLL("cfgmgr32")
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("a", W.DWORD), ("b", W.WORD), ("c", W.WORD), ("d", ctypes.c_ubyte * 8)]
+
+    class SDN(ctypes.Structure):
+        _fields_ = [("type", W.DWORD), ("nr", W.DWORD), ("part", W.DWORD)]
+
+    class IFD(ctypes.Structure):
+        _fields_ = [("cb", W.DWORD), ("g", GUID), ("flags", W.DWORD), ("r", ctypes.c_void_p)]
+
+    class DID(ctypes.Structure):
+        _fields_ = [("cb", W.DWORD), ("g", GUID), ("inst", W.DWORD), ("r", ctypes.c_void_p)]
+
+    k32.CreateFileW.restype = W.HANDLE
+    k32.CreateFileW.argtypes = [W.LPCWSTR, W.DWORD, W.DWORD, ctypes.c_void_p, W.DWORD, W.DWORD, W.HANDLE]
+    k32.DeviceIoControl.argtypes = [W.HANDLE, W.DWORD, ctypes.c_void_p, W.DWORD, ctypes.c_void_p, W.DWORD,
+                                    ctypes.POINTER(W.DWORD), ctypes.c_void_p]
+    k32.CloseHandle.argtypes = [W.HANDLE]
+    sa.SetupDiGetClassDevsW.restype = W.HANDLE
+    sa.SetupDiGetClassDevsW.argtypes = [ctypes.c_void_p, W.LPCWSTR, W.HWND, W.DWORD]
+    sa.SetupDiEnumDeviceInterfaces.argtypes = [W.HANDLE, ctypes.c_void_p, ctypes.c_void_p, W.DWORD, ctypes.c_void_p]
+    sa.SetupDiGetDeviceInterfaceDetailW.argtypes = [W.HANDLE, ctypes.c_void_p, ctypes.c_void_p, W.DWORD,
+                                                    ctypes.POINTER(W.DWORD), ctypes.c_void_p]
+    sa.SetupDiDestroyDeviceInfoList.argtypes = [W.HANDLE]
+    cm.CM_Get_Parent.argtypes = [ctypes.POINTER(W.DWORD), W.DWORD, W.ULONG]
+    cm.CM_Request_Device_EjectW.argtypes = [W.DWORD, ctypes.POINTER(ctypes.c_int), W.LPWSTR, W.ULONG, W.ULONG]
+    disc = GUID(0x53F56307, 0xB6BF, 0x11D0, (ctypes.c_ubyte * 8)(0x94, 0xF2, 0x00, 0xA0, 0xC9, 0x1E, 0xFB, 0x8B))
+
+    def nr_disc(cale: str) -> int:
+        h = k32.CreateFileW(cale, 0, 3, None, 3, 0, None)
+        if h in (None, W.HANDLE(-1).value):
+            raise OSError(ctypes.get_last_error(), cale)
+        try:
+            d, n = SDN(), W.DWORD()
+            if not k32.DeviceIoControl(h, 0x2D1080, None, 0, ctypes.byref(d), ctypes.sizeof(d), ctypes.byref(n), None):
+                raise OSError(ctypes.get_last_error(), cale)
+            return d.nr
+        finally:
+            k32.CloseHandle(h)
+
+    nr = nr_disc("\\\\.\\" + unitate)
+    hs = sa.SetupDiGetClassDevsW(ctypes.byref(disc), None, None, 0x12)
+    inst = None
+    try:
+        i = 0
+        while inst is None:
+            ifd = IFD()
+            ifd.cb = ctypes.sizeof(IFD)
+            if not sa.SetupDiEnumDeviceInterfaces(hs, None, ctypes.byref(disc), i, ctypes.byref(ifd)):
+                break
+            i += 1
+            need = W.DWORD()
+            sa.SetupDiGetDeviceInterfaceDetailW(hs, ctypes.byref(ifd), None, 0, ctypes.byref(need), None)
+            buf = ctypes.create_string_buffer(need.value)
+            ctypes.cast(buf, ctypes.POINTER(W.DWORD))[0] = 8 if ctypes.sizeof(ctypes.c_void_p) == 8 else 6
+            did = DID()
+            did.cb = ctypes.sizeof(DID)
+            if not sa.SetupDiGetDeviceInterfaceDetailW(hs, ctypes.byref(ifd), buf, need, None, ctypes.byref(did)):
+                continue
+            try:
+                if nr_disc(ctypes.wstring_at(ctypes.addressof(buf) + 4)) == nr:
+                    inst = did.inst
+            except OSError:
+                pass
+    finally:
+        sa.SetupDiDestroyDeviceInfoList(hs)
+    if inst is None:
+        return False, "nu găsesc discul stickului printre dispozitive"
+    motiv = ""
+    parinte = W.DWORD()
+    tinte = [inst]
+    if cm.CM_Get_Parent(ctypes.byref(parinte), inst, 0) == 0:
+        tinte.append(parinte.value)
+    for t in tinte:
+        vt, nume = ctypes.c_int(), ctypes.create_unicode_buffer(260)
+        r = cm.CM_Request_Device_EjectW(t, ctypes.byref(vt), nume, 260, 0)
+        if r == 0 and vt.value == 0:
+            return True, ""
+        motiv = f"Windows refuză: îl ține ocupat {_VETO.get(vt.value, f'cod {vt.value}')}"
+    return False, motiv
+
+
+def scoate(unitate: str) -> tuple[bool, str]:
+    """Scoatere în siguranță; (True, "") dacă unitatea a dispărut, altfel (False, motivul)."""
     u = unitate.rstrip("\\/").upper()
-    cmd = f"(New-Object -ComObject Shell.Application).Namespace(17).ParseName('{u}').InvokeVerb('Eject')"
-    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd],
-                   capture_output=True, text=True, timeout=30,
-                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    try:
+        ok, motiv = _cm_scoate(u)
+    except OSError as e:
+        ok, motiv = False, f"eroare Windows: {e}"
     for _ in range(10):
-        time.sleep(0.5)
         if not os.path.exists(u + "\\"):
-            return True
-    return False
+            return True, ""
+        time.sleep(0.5)
+    return False, motiv or "unitatea e încă vizibilă"

@@ -362,7 +362,10 @@ def copiaza_pe_stick(cale: str, unitate: str | None = None, suprascrie: bool = F
     if r["mb_pe_secunda"] < 10 and r["mb"] > 20:
         r["atentie_viteza"] = "Stickul scrie sub 10 MB/s; Bambu cere peste 10 MB/s pentru H2D."
     if scoate_dupa:
-        r["scos_in_siguranta"] = stick.scoate(s["unitate"])
+        ok, motiv = stick.scoate(s["unitate"])
+        r["scos_in_siguranta"] = ok
+        if not ok:
+            r["nota_scoatere"] = motiv + ". " + _NOTA_SCOATERE
     return _json(r)
 
 
@@ -370,9 +373,14 @@ def copiaza_pe_stick(cale: str, unitate: str | None = None, suprascrie: bool = F
 def scoate_stick(unitate: str) -> str:
     """Scoaterea în siguranță a stickului (ca „Eject” din Explorer)."""
     s = stick.alege(unitate)
-    ok = stick.scoate(s["unitate"])
+    ok, motiv = stick.scoate(s["unitate"])
     return _json({"unitate": s["unitate"], "scos": ok,
-                  "nota": None if ok else "Windows nu l-a eliberat: închide fișierele deschise de pe stick și reîncearcă."})
+                  "nota": None if ok else motiv + ". " + _NOTA_SCOATERE})
+
+
+_NOTA_SCOATERE = ("Închide ferestrele și fișierele deschise de pe stick și reîncearcă. Copia făcută de "
+                  "copiaza_pe_stick e deja scrisă pe stick (fsync) și verificată; cu politica implicită a "
+                  "Windows pentru stickuri („Quick removal”) se poate scoate și așa.")
 
 
 # ---------------------------------------------------------------- unelte: imprimanta Bambu
