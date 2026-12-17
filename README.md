@@ -8,6 +8,7 @@ MCP local (Python) pentru Bambu Lab H2D și Zortrax M300:
 - **orienteaza**: caută orientarea cu cele mai puține suporturi și scrie STL-uri rotite plus o imagine (roșu = suport, verde = placă, albastru = fețe protejate). Ține cont de fețele care trebuie să iasă curate, de direcția de încărcare și de stabilitatea pe placă. Adaugă ca variantă și auto-orientarea din OrcaSlicer și, la cerere, le feliază pe toate ca să compare timpul și gramele reale.
 - **taie_model**: taie cu un plan și închide tăieturile.
 - **profile_orca**, **feliaza**, **compara_setari**: felierea pentru H2D în OrcaSlicer 2.5.4, cu orice profil Bambu și orice setare suprascrisă. Scrie un `.gcode.3mf` gata de trimis.
+- **deschide_in_orca**: aceleași modele și setări, ca proiect OrcaSlicer nefeliat (`…_proiect.3mf`), deschis în fereastra OrcaSlicer pe profilurile Bambu, cu setările schimbate marcate.
 - **imprimanta_stare / _fisiere / _trimite_fisier / _porneste / _comanda**: H2D prin rețeaua locală (MQTT + FTPS).
 
 - **stickuri_usb / copiaza_pe_stick / scoate_stick**: pentru lucrul fără rețea. Copiază fișierul feliat în rădăcina stickului, verifică copia (SHA-256; la 3MF și că arhiva e întreagă și feliată), refuză să suprascrie fără acord, avertizează la NTFS sau la stick lent și îl poate scoate în siguranță. Printarea o pornești din meniul de fișiere al imprimantei.

@@ -333,6 +333,38 @@ def compara_setari(cale: str, variante: list[dict], imprimanta_cheie: str | None
     return _json(tabel)
 
 
+@mcp.tool()
+def deschide_in_orca(modele: list[str], imprimanta_cheie: str | None = None, proces: str | None = None,
+                     filamente: list[str] | None = None, setari_proces: dict | None = None,
+                     setari_filament: dict | None = None, orienteaza_auto: bool = False,
+                     nume: str | None = None, folder: str | None = None, deschide: bool = True) -> str:
+    """Scrie un proiect OrcaSlicer nefeliat (.3mf) cu modelele așezate pe placă și cu exact aceste
+    setări, apoi îl deschide în fereastra OrcaSlicer. Acolo utilizatorul vede piesa pe profilurile
+    Bambu, cu setările schimbate marcate, le poate modifica și feliază singur.
+
+    Primește aceiași parametri ca feliaza: pentru a deschide ce ai feliat, dă aceleași modele,
+    proces, filamente și setări. deschide=False doar scrie proiectul.
+    """
+    k, imp = imprimanta(imprimanta_cheie)
+    if imp.get("tip") != "bambu":
+        raise ValueError(f"{imp['nume']} nu se feliază în OrcaSlicer. Folosește orienteaza și Z-SUITE.")
+    c = cfg()
+    o = imp["orca"]
+    m0 = Path(modele[0])
+    out = folder_iesire(m0, folder)
+    r = orca.proiect([str(m) for m in modele], imprimanta=o["imprimanta"], proces=proces or o["proces"],
+                     filamente=filamente or [o["filament"]], setari_proces=setari_proces,
+                     setari_filament=setari_filament, orienteaza=orienteaza_auto, folder=out,
+                     nume=f"{nume or m0.stem}_proiect", orca_cale=c.get("orca_cale"), placa=o.get("placa"),
+                     profile_cale=c.get("profile_json"))
+    if deschide:
+        orca.deschide(r["fisier"], c.get("orca_cale"))
+    r["deschis_in_orca"] = deschide
+    r["nota"] = ("În OrcaSlicer setările schimbate apar marcate față de profilul Bambu. Dacă Orca întreabă "
+                 "ce face cu presetările din proiect, alege să le păstreze (Keep / Use project presets).")
+    return _json(r)
+
+
 # ---------------------------------------------------------------- unelte: stick USB
 
 @mcp.tool()
