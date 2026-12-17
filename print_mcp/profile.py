@@ -54,8 +54,16 @@ class Profile:
             n = d.get("inherits")
         rez: dict = {}
         for d in reversed(lant):
+            # OrcaSlicer 2.5 ține G-code-urile unor imprimante (H2D, A1...) în profile „template”
+            # separate, trecute în "include"; fără ele rămâne G-code-ul generic din fdm_*_common.
+            for inc in d.get("include") or []:
+                t = self.dupa_nume[tip].get(inc)
+                if t is None:
+                    raise KeyError(f"Profilul „{d.get('name')}” include „{inc}”, care lipsește.")
+                rez.update({k: v for k, v in t.items() if k not in ("name", "type", "instantiation", "from", "inherits")})
             rez.update(d)
         rez.pop("inherits", None)
+        rez.pop("include", None)
         rez["name"] = nume
         rez["from"] = "User"
         rez["type"] = tip
