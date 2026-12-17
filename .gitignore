@@ -1,0 +1,18 @@
+# mediul Python
+.venv/
+__pycache__/
+*.pyc
+
+# configurarea locală: ține codul de acces al imprimantei
+config.json
+
+# profilurile OrcaSlicer: clonă separată, se aduc cu comanda din README
+profile/_sursa/
+
+# rezultatele probelor și jurnalele slicerului
+teste/date/
+teste/proba_iesire.txt
+*.log
+
+# setări locale Claude
+.claude/

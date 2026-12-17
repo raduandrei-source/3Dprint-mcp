@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3Dprint mcp · ghid</title>
+<meta name="claude:search" content="Ghidul utilizatorului pentru 3Dprint mcp, un MCP care îl lasă pe Claude să pregătească piese pentru imprimarea 3D pe Bambu Lab H2D și Zortrax M300: verificare, orientare pentru suporturi minime, feliere în OrcaSlicer, stick USB și imprimantă în rețea. Pagină de documentație cu meniu lateral, căutare și temă luminoasă sau întunecată, cu fluxul de lucru pas cu pas.">
+<script src="../tema.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../ghid.css">
+</head>
+<body id="top">
+<header class="mbar">
+  <button class="icon-btn" id="menuBtn" type="button" aria-controls="side" aria-expanded="false" aria-label="Deschide meniul">
+    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+  <a class="mbar-title nm" href="#top"><b>3D</b>print mcp</a>
+  <button class="icon-btn theme-btn" type="button" aria-label="Schimbă tema">
+    <svg class="ic i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+    <svg class="ic i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+  </button>
+</header>
+
+<aside class="side" id="side" aria-label="Cuprinsul ghidului">
+  <div class="side-in">
+    <a class="brand nm" href="#top"><b>3D</b>print mcp</a>
+    <p class="ver">Ghid · versiunea 0.1.0</p>
+    <p class="lang"><a href="../index.html" hreflang="en" lang="en">EN</a><a href="index.html" hreflang="ro" aria-current="page">RO</a></p>
+    <div class="search" role="search">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/></svg>
+      <input id="q" type="search" placeholder="Caută în ghid" autocomplete="off" spellcheck="false" aria-label="Caută în ghid" aria-controls="results">
+      <kbd title="Apasă / ca să cauți">/</kbd>
+    </div>
+    <div class="results" id="results" role="listbox" aria-label="Rezultate" hidden></div>
+    <nav class="nav" id="nav"><ul id="toc"></ul></nav>
+    <div class="side-foot">
+      <button class="theme-btn" type="button" aria-label="Schimbă tema">
+        <svg class="ic i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+        <svg class="ic i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+        <span class="theme-txt">Temă luminoasă</span>
+      </button>
+    </div>
+  </div>
+</aside>
+<div class="scrim" id="scrim" hidden></div>
+
+<main class="content">
+<article class="doc">
+<h1 class="nm"><b>3D</b>print mcp</h1>
+<p class="lede">Claude pregătește piesa pentru imprimare: verifică modelul, găsește orientarea cu cele mai puține suporturi, o feliază în OrcaSlicer pentru Bambu Lab H2D și o duce la imprimantă prin rețea sau pe stick USB. Pentru Zortrax M300 pregătește STL-ul orientat, pe care îl feliezi în Z-SUITE.</p>
+
+<figure class="hero">
+  <img src="../img/orientari.webp" width="1267" height="651" alt="Patru orientări ale unei arcade de test. Rândul de sus le arată de sus, rândul de jos de dedesubt; suprafețele care cer suport sunt roșii, cele de pe placă verzi, fațada protejată albastră.">
+  <figcaption>Orientările găsite pentru o arcadă de test, cu fațada (−Y) protejată. Roșu = cere suport, verde = pe placă, albastru = fețe protejate. Rândul de jos e privit de dedesubt. Varianta 4 e auto-orientarea din OrcaSlicer.</figcaption>
+</figure>
+
+<h2 id="ce-face">Ce face și ce nu face</h2>
+<p>MCP-ul e un set de unelte pe care Claude le folosește când îi vorbești. Nu are fereastră: spui ce vrei în conversație, iar Claude alege unealta, o rulează pe calculatorul tău și îți arată rezultatul.</p>
+<ul>
+  <li><strong>Face:</strong> verifică modelul, caută orientarea cu cele mai puține suporturi (ține cont de fețele care trebuie să iasă curate și de direcția de încărcare), taie piesele prea mari, feliază pentru H2D cu profilurile oficiale Bambu, compară variante de setări pe timp și grame, copiază fișierul pe stick și vorbește cu imprimanta în rețeaua locală.</li>
+  <li><strong>Nu face:</strong> nu feliază pentru Zortrax (Z-SUITE nu are linie de comandă), nu pornește o printare fără confirmarea ta în chat și nu merge fără internet pe laptop, pentru că modelul Claude rulează online. Uneltele rulează local, dar Claude le apelează prin conversație.</li>
+  <li><strong>Stadiu (17.12.2026):</strong> verificarea, orientarea, tăierea, felierea și stickul sunt încercate. Legătura prin rețea cu H2D-ul e scrisă, dar nu a rulat încă pe imprimantă.</li>
+</ul>
+
+<h2 id="flux">Fluxul de lucru, pas cu pas</h2>
+<p>Cu fiecare pas, Claude îți arată rezultatul și așteaptă alegerea ta. Poți sări pași: o piesă simplă poate merge direct la feliere.</p>
+<ol class="flow">
+  <li><b>Exportă modelul</b><span>STL, OBJ, 3MF sau PLY din Rhino, Blender sau SolidCraft, în milimetri.</span></li>
+  <li><b>Verifică</b><span>Unități, model închis, dacă încape, grosimea pereților. <code>verifica_model</code></span></li>
+  <li><b>Orientează</b><span>Variante cu suportul estimat și o imagine. Alegi una. <code>orienteaza</code></span></li>
+  <li><b>Feliază</b><span>Profil, strat, umplutură, suport; timp și grame reale. <code>feliaza</code>, <code>compara_setari</code></span></li>
+  <li><b>Du la imprimantă</b><span>Rețea, stick USB sau Z-SUITE, după caz.</span></li>
+</ol>
+<div class="ends">
+  <div><b>Prin rețea (H2D)</b><code>imprimanta_trimite_fisier</code>, apoi <code>imprimanta_porneste</code> după ce confirmi fișierul, placa și filamentul.</div>
+  <div><b>Pe stick (H2D, fără rețea)</b><code>copiaza_pe_stick</code>, apoi pornești printarea din meniul de fișiere al imprimantei.</div>
+  <div><b>Zortrax M300</b>Deschizi STL-ul orientat în Z-SUITE, exporți <code>.zcode</code> și îl pui pe cardul SD (sau îl copiază <code>copiaza_pe_stick</code>).</div>
+</div>
+
+<h3 id="exemplu">Un exemplu de conversație</h3>
+<p class="say">Verifică C:\machete\arcada.stl pentru H2D.</p>
+<p>Claude spune dimensiunile, dacă modelul e închis și dacă sunt pereți mai subțiri decât o linie de 0,42 mm.</p>
+<p class="say">Orientează-l cu cât mai puțin suport. Fațada (−Y) să rămână curată. Feliază variantele.</p>
+<p>Primești imaginea de mai sus și un tabel cu suportul estimat, timpul și gramele fiecărei variante. STL-urile rotite stau în folderul <code>print\</code> de lângă model.</p>
+<p class="say">Ia varianta 1, PLA, strat de 0,16 mm, umplutură lightning.</p>
+<p class="say">Pune-l pe stick.</p>
+<p>Claude copiază <code>.gcode.3mf</code>-ul, verifică copia și îți spune când poți scoate stickul.</p>
+
+<h2 id="orientare">Orientarea pentru suporturi minime</h2>
+<p>Unealta <code>orienteaza</code> încearcă câteva sute de orientări și păstrează cele mai bune 3–4, plus auto-orientarea din OrcaSlicer, ca termen de comparație.</p>
+<ol>
+  <li>Pentru fiecare orientare calculează suprafața care coboară sub <strong>unghiul-prag</strong> (implicit 30° față de orizontală, ca „threshold angle” în OrcaSlicer) și volumul de suport de sub ea, oprit pe placă sau pe piesă.</li>
+  <li>Penalizează suportul pe <strong>fețele protejate</strong>, o față protejată pusă pe placă, o piesă care stă pe o muchie sau un vârf și, dacă o dai, o încărcare care ar desface straturile.</li>
+  <li>Cu <code>feliaza_variantele</code>, le feliază pe toate cu suport-copac și îți dă timpul și gramele reale.</li>
+</ol>
+<p>Pe arcada de test, felierea variantelor a dat:</p>
+<div class="bars" id="bars"></div>
+<div class="tw"><table>
+  <thead><tr><th>Parametru</th><th>Ce faci cu el</th></tr></thead>
+  <tbody>
+    <tr><td><code>fete_protejate</code></td><td>Direcțiile normalei fețelor care trebuie să iasă curate: <code>["-Y"]</code>, <code>["+X", "-Z"]</code> sau <code>[[0, 0.7, 0.7]]</code>, în coordonatele modelului. Toleranța e de 25°.</td></tr>
+    <tr><td><code>prioritate</code></td><td><code>echilibrat</code> (implicit), <code>suport</code>, <code>calitate</code> (apără fețele protejate), <code>viteza</code> (piesă joasă), <code>rezistenta</code>.</td></tr>
+    <tr><td><code>directie_incarcare</code></td><td>Din ce parte e solicitată piesa, de ex. <code>"+Z"</code>. Orientarea pune forța în planul straturilor, unde piesa e mai rezistentă.</td></tr>
+    <tr><td><code>unghi_prag</code></td><td>Sub ce unghi față de orizontală o suprafață cere suport. Implicit 30°.</td></tr>
+    <tr><td><code>feliaza_variantele</code></td><td>Feliază fiecare variantă în OrcaSlicer (doar pentru H2D).</td></tr>
+  </tbody>
+</table></div>
+<p>Când nicio orientare nu iese bine, <code>taie_model</code> taie piesa cu un plan (un punct și o normală, în mm) și închide tăieturile. Fiecare parte se orientează apoi separat. Pentru piese de machetă, o teșitură la 45° în locul unei racordări pe fața de jos scapă adesea de suport fără tăiere.</p>
+
+<h2 id="feliere">Felierea și setările</h2>
+<p><code>feliaza</code> scrie un <code>.gcode.3mf</code> pentru H2D cu profilurile oficiale Bambu din OrcaSlicer 2.5.4. Implicit: <strong>Bambu Lab H2D 0.4 nozzle</strong>, <strong>0.20mm Standard @BBL H2D</strong>, <strong>Bambu PLA Basic @BBL H2D</strong>, placa <strong>Textured PEI Plate</strong>. Numele exacte ale celorlalte profiluri le dă <code>profile_orca</code>.</p>
+<p>Orice setare din OrcaSlicer se poate schimba. Cele folosite mai des:</p>
+<div class="tw"><table>
+  <thead><tr><th>Setare</th><th>Valori</th><th>Efect</th></tr></thead>
+  <tbody>
+    <tr><td><code>layer_height</code></td><td><code>0.12</code> … <code>0.28</code></td><td>Strat mai subțire: suprafețe curbe mai fine, timp mai lung.</td></tr>
+    <tr><td><code>adaptive_layer_height</code></td><td><code>1</code></td><td>Strat subțire doar pe curbe.</td></tr>
+    <tr><td><code>sparse_infill_pattern</code></td><td><code>lightning</code>, <code>gyroid</code>, <code>grid</code></td><td>Lightning pentru machete (rapid, ușor), gyroid sau grid pentru piese care lucrează.</td></tr>
+    <tr><td><code>sparse_infill_density</code></td><td><code>8%</code> … <code>40%</code></td><td>Cât de plină e piesa.</td></tr>
+    <tr><td><code>wall_loops</code></td><td><code>2</code> … <code>4</code></td><td>Pereți mai mulți = piesă mai rezistentă.</td></tr>
+    <tr><td><code>enable_support</code> + <code>support_type</code></td><td><code>1</code>, <code>tree(auto)</code></td><td>Suport-copac generat automat.</td></tr>
+    <tr><td><code>support_style</code></td><td><code>organic</code> (implicit), <code>tree_slim</code>, <code>tree_hybrid</code>, <code>tree_strong</code></td><td>Stilul copacului; vezi tabelul de mai jos.</td></tr>
+    <tr><td><code>ironing_type</code></td><td><code>top</code></td><td>Netezește fețele plane de sus cu duza caldă.</td></tr>
+    <tr><td><code>seam_position</code></td><td><code>back</code>, <code>aligned</code>, <code>nearest</code></td><td>Unde se ascunde cusătura fiecărui strat.</td></tr>
+    <tr><td><code>outer_wall_speed</code></td><td>mm/s</td><td>Mai încet = perete exterior mai curat.</td></tr>
+  </tbody>
+</table></div>
+<p><code>compara_setari</code> feliază același model cu mai multe seturi de setări și pune timpul, gramele și straturile alături. Pe arcada de test (varianta 1 de orientare):</p>
+<div class="tw"><table>
+  <thead><tr><th>Variantă</th><th>Setări</th><th>Timp</th><th>Filament</th></tr></thead>
+  <tbody>
+    <tr><td>rapid</td><td>0.24mm Standard, lightning 8%</td><td>23 min</td><td>17,0 g</td></tr>
+    <tr><td>standard</td><td>0.20mm Standard</td><td>36 min</td><td>23,6 g</td></tr>
+    <tr><td>fin</td><td>0.12mm Fine, ironing, cusătura în spate</td><td>1 h 51 min</td><td>25,4 g</td></tr>
+  </tbody>
+</table></div>
+<p>Stilurile de suport-copac, pe orientarea cu cel mai mult suport (auto-orientarea din OrcaSlicer):</p>
+<div class="tw"><table>
+  <thead><tr><th>Stil</th><th>Timp</th><th>Filament</th></tr></thead>
+  <tbody>
+    <tr><td>organic (implicit)</td><td>1 h 21 min</td><td>35,8 g</td></tr>
+    <tr><td>tree_slim</td><td>1 h 05 min</td><td>33,8 g</td></tr>
+    <tr><td>tree_hybrid</td><td>1 h 05 min</td><td>33,8 g</td></tr>
+    <tr><td>tree_strong</td><td>1 h 22 min</td><td>44,7 g</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="imprimanta">Legătura cu imprimanta</h2>
+<h3 id="stick">Pe stick USB (merge fără rețea)</h3>
+<p>H2D-ul are nevoie oricum de un stick USB introdus, ca să primească fișiere și să pornească printări prin rețea. Stickul nu vine în cutie: USB 2.0 sau mai nou, scriere peste 10 MB/s, FAT32 sau exFAT, unul singur, fără hub.</p>
+<ol>
+  <li><code>stickuri_usb</code> arată stickurile conectate și dacă merg în H2D.</li>
+  <li><code>copiaza_pe_stick</code> pune fișierul în rădăcina stickului și compară copia cu originalul (SHA-256). La un 3MF verifică și că arhiva e întreagă și feliată. Nu suprascrie un fișier existent fără acordul tău.</li>
+  <li><code>scoate_stick</code> (sau <code>scoate_dupa</code>) îl scoate în siguranță din Windows.</li>
+  <li>La imprimantă, pornești fișierul din meniul de fișiere de pe ecran.</li>
+</ol>
+<h3 id="retea">Prin rețea</h3>
+<ol>
+  <li>Pe imprimantă: <strong>Setări → Rețea</strong>, activezi <strong>LAN Mode</strong> și <strong>Developer Mode</strong>. Fără Developer Mode, firmware-ul refuză pornirea, pauza și oprirea. În Developer Mode, imprimanta nu mai merge prin cloud și nici din aplicația Bambu Handy.</li>
+  <li>Imprimanta și laptopul în aceeași rețea: un router, un router mic de voiaj fără internet sau hotspotul telefonului (pe 2,4 GHz).</li>
+  <li>În <code>config.json</code>, la <code>bambu</code>: <code>ip</code>, <code>serial</code> și <code>cod_acces</code> (Access Code), toate de pe ecranul imprimantei.</li>
+  <li><span class="say in">Ce face imprimanta?</span> → <code>imprimanta_stare</code>: progres, timp rămas, temperaturi, erori, AMS.</li>
+</ol>
+<p class="note">Pornirea (<code>imprimanta_porneste</code>), pauza și oprirea (<code>imprimanta_comanda</code>) mișcă o mașină reală. Claude le apelează numai după ce confirmi în chat fișierul, placa și filamentul, sau acțiunea.</p>
+<h3 id="fara-semnal">Fără rețea și fără semnal</h3>
+<ul>
+  <li><strong>Hotspot de pe telefon:</strong> merge dacă telefonul lasă dispozitivele să se vadă între ele. Dacă nu, telefonul dă internet laptopului prin USB, iar laptopul face hotspotul Windows la care se leagă imprimanta.</li>
+  <li><strong>Fără semnal în încăpere:</strong> un router 4G cu antenă exterioară la geam sau pe acoperiș prinde adesea semnal acolo unde telefonul nu prinde. Altfel: cablu lung sau adaptoare prin priză dintr-o cameră cu internet.</li>
+  <li><strong>Fără nimic:</strong> pregătești și feliezi unde ai internet, copiezi pe stick și pornești de pe ecranul imprimantei.</li>
+</ul>
+
+<h2 id="zortrax">Zortrax M300</h2>
+<p>Z-SUITE nu are linie de comandă și scrie un format propriu (<code>.zcode</code>), deci felierea rămâne în Z-SUITE. Aici folosești <code>verifica_model</code> și <code>orienteaza</code> cu <code>imprimanta_cheie: "m300"</code> (volum 300 × 300 × 300 mm). STL-ul rotit se deschide în Z-SUITE, care păstrează orientarea. La Zortrax suporturile sunt din același material și se scot greu, deci orientarea contează și mai mult.</p>
+
+<h2 id="unelte">Toate uneltele</h2>
+<div class="tw"><table>
+  <thead><tr><th>Unealtă</th><th>Ce face</th></tr></thead>
+  <tbody id="tools"></tbody>
+</table></div>
+
+<h2 id="config">Configurarea</h2>
+<p>Totul stă în <code>print-mcp\config.json</code>, creat la prima rulare din <code>config.exemplu.json</code>. Schimbările se aplică la apelul următor, fără repornire.</p>
+<div class="tw"><table>
+  <thead><tr><th>Cheie</th><th>Rol</th></tr></thead>
+  <tbody>
+    <tr><td><code>imprimanta_implicita</code></td><td><code>h2d</code> sau <code>m300</code>.</td></tr>
+    <tr><td><code>imprimante.h2d.orca</code></td><td>Profilurile implicite (imprimantă, proces, filament) și placa.</td></tr>
+    <tr><td><code>imprimante.*.volum_mm</code></td><td>Volumul în care trebuie să încapă piesa.</td></tr>
+    <tr><td><code>imprimante.*.unghi_prag</code></td><td>Unghiul-prag pentru suport la orientare.</td></tr>
+    <tr><td><code>bambu</code></td><td><code>ip</code>, <code>serial</code>, <code>cod_acces</code>; <code>prefix_url</code> (<code>file:///sdcard/</code>, altfel <code>ftp:///</code>); <code>folder_ftp</code>.</td></tr>
+  </tbody>
+</table></div>
+<p>Rezultatele se scriu lângă model, în folderul <code>print\</code>: STL-urile rotite, imaginea orientărilor și fișierele <code>.gcode.3mf</code>.</p>
+
+<h2 id="probleme">Probleme frecvente</h2>
+<dl>
+  <dt><strong>Modelul are câțiva milimetri.</strong></dt>
+  <dd>E exportat în metri. Cere verificarea sau orientarea cu <code>scara: 1000</code> (sau 10 pentru centimetri).</dd>
+  <dt><strong>„Modelul nu e închis”.</strong></dt>
+  <dd>Exportul are găuri sau fețe libere. Repară în programul de modelare (Rhino: <code>ShowEdges</code> → muchii libere) și exportă din nou.</dd>
+  <dt><strong>OrcaSlicer refuză felierea: „Cool Plate does not support filament”.</strong></dt>
+  <dd>Placa nu merge cu materialul. Placa implicită e Textured PEI; alta se dă cu <code>setari_proces: {"curr_bed_type": "…"}</code>.</dd>
+  <dt><strong>Uneltele noi nu apar.</strong></dt>
+  <dd>MCP-ul se încarcă la pornirea sesiunii. Deschide o sesiune nouă de Claude.</dd>
+  <dt><strong>Imprimanta refuză conectarea.</strong></dt>
+  <dd>Verifică LAN Mode, codul de acces (compară-l cu cel de pe ecranul imprimantei) și că laptopul e în aceeași rețea.</dd>
+  <dt><strong>Pornirea nu găsește fișierul.</strong></dt>
+  <dd>Stickul nu e în imprimantă sau calea diferă: schimbă <code>prefix_url</code> în <code>ftp:///</code>.</dd>
+</dl>
+
+<h2 id="instalare">Instalarea și profilurile</h2>
+<p>MCP-ul e un program Python în folderul <code>print-mcp</code>, cu mediul lui în <code>.venv</code>, înregistrat la Claude ca <strong>print</strong>. Are nevoie de OrcaSlicer 2.5.4 în <code>C:\Program Files\OrcaSlicer</code>.</p>
+<p>Din linia de comandă, OrcaSlicer 2.5 nu aplică profilurile de sistem: păstrează numele, dar pune valori generice (placă 200 × 200, G-code de pornire greșit). De aceea MCP-ul citește profilurile JSON originale din <code>profile\_sursa</code> (depozitul OrcaSlicer, versiunea 2.5.4) și îi dă slicerului profiluri complete. Când actualizezi OrcaSlicer, adu și profilurile versiunii noi (comanda e în <code>README.md</code>).</p>
+<p>Proba de capăt la capăt, care construiește o arcadă de test și trece prin toate uneltele în afară de imprimantă:</p>
+<pre><code>.venv\Scripts\python.exe teste\proba.py</code></pre>
+</article>
+</main>
+
+<a class="totop" href="#top" aria-label="Înapoi sus" title="Înapoi sus"><span aria-hidden="true">↑</span> Sus</a>
+
+<script src="../ghid.js"></script>
+</body>
+</html>
