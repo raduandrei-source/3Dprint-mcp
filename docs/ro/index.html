@@ -211,8 +211,11 @@
 </dl>
 
 <h2 id="instalare">Instalarea și profilurile</h2>
-<p>MCP-ul e un program Python în folderul <code>print-mcp</code>, cu mediul lui în <code>.venv</code>, înregistrat la Claude ca <strong>print</strong>. Are nevoie de OrcaSlicer 2.5.4 în <code>C:\Program Files\OrcaSlicer</code>.</p>
-<p>Din linia de comandă, OrcaSlicer 2.5 nu aplică profilurile de sistem: păstrează numele, dar pune valori generice (placă 200 × 200, G-code de pornire greșit). De aceea MCP-ul citește profilurile JSON originale din <code>profile\_sursa</code> (depozitul OrcaSlicer, versiunea 2.5.4) și îi dă slicerului profiluri complete. Când actualizezi OrcaSlicer, adu și profilurile versiunii noi (comanda e în <code>README.md</code>).</p>
+<p>MCP-ul merge pe Windows. O singură comandă în PowerShell instalează ce lipsește (Git, Python 3.11, OrcaSlicer 2.5.4 și Claude Code, prin winget), descarcă MCP-ul în <code>%USERPROFILE%\3Dprint-mcp</code>, îi face mediul Python în <code>.venv</code>, aduce profilurile Bambu, îl înregistrează la Claude Code ca <strong>print</strong> și rulează proba:</p>
+<pre><code>irm https://raw.githubusercontent.com/raduandrei-source/3Dprint-mcp/main/instaleaza.ps1 | iex</code></pre>
+<p>Apoi deschizi o sesiune nouă de Claude Code. Scriptul se poate rula din nou oricând: sare peste ce e deja instalat. Pentru alt folder:</p>
+<pre><code>&amp; ([scriptblock]::Create((irm https://raw.githubusercontent.com/raduandrei-source/3Dprint-mcp/main/instaleaza.ps1))) -Folder "D:\3Dprint-mcp"</code></pre>
+<p>Din linia de comandă, OrcaSlicer 2.5 nu aplică profilurile de sistem: păstrează numele, dar pune valori generice (placă 200 × 200, G-code de pornire greșit). De aceea MCP-ul citește profilurile JSON originale din <code>profile\_sursa</code> (depozitul OrcaSlicer, versiunea 2.5.4) și îi dă slicerului profiluri complete. Când actualizezi OrcaSlicer, rulează din nou scriptul de instalare: citește versiunea instalată și aduce profilurile potrivite.</p>
 <p>Proba de capăt la capăt, care construiește o arcadă de test și trece prin toate uneltele în afară de imprimantă:</p>
 <pre><code>.venv\Scripts\python.exe teste\proba.py</code></pre>
 </article>

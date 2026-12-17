@@ -212,8 +212,11 @@
 </dl>
 
 <h2 id="instalare">Installation and profiles</h2>
-<p>The MCP is a Python program in the <code>print-mcp</code> folder, with its own environment in <code>.venv</code>, registered with Claude as <strong>print</strong>. It needs OrcaSlicer 2.5.4 in <code>C:\Program Files\OrcaSlicer</code>.</p>
-<p>From the command line, OrcaSlicer 2.5 doesn't apply the system profiles: it keeps the names but uses generic values (a 200 × 200 bed, the wrong start G-code). That is why the MCP reads the original JSON profiles from <code>profile\_sursa</code> (the OrcaSlicer repository, version 2.5.4) and gives the slicer complete profiles. When you update OrcaSlicer, fetch the new version's profiles too (the command is in <code>README.md</code>).</p>
+<p>The MCP runs on Windows. One command in PowerShell installs whatever is missing (Git, Python 3.11, OrcaSlicer 2.5.4 and Claude Code, through winget), downloads the MCP to <code>%USERPROFILE%\3Dprint-mcp</code>, sets up its Python environment in <code>.venv</code>, fetches the Bambu profiles, registers it with Claude Code as <strong>print</strong> and runs the test:</p>
+<pre><code>irm https://raw.githubusercontent.com/raduandrei-source/3Dprint-mcp/main/instaleaza.ps1 | iex</code></pre>
+<p>Then open a new Claude Code session. The script can be run again at any time: it skips what is already installed. To install into another folder:</p>
+<pre><code>&amp; ([scriptblock]::Create((irm https://raw.githubusercontent.com/raduandrei-source/3Dprint-mcp/main/instaleaza.ps1))) -Folder "D:\3Dprint-mcp"</code></pre>
+<p>From the command line, OrcaSlicer 2.5 doesn't apply the system profiles: it keeps the names but uses generic values (a 200 × 200 bed, the wrong start G-code). That is why the MCP reads the original JSON profiles from <code>profile\_sursa</code> (the OrcaSlicer repository, version 2.5.4) and gives the slicer complete profiles. When you update OrcaSlicer, run the install script again: it reads the installed version and fetches the matching profiles.</p>
 <p>The end-to-end test, which builds a test arch and goes through every tool except the printer:</p>
 <pre><code>.venv\Scripts\python.exe teste\proba.py</code></pre>
 </article>

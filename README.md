@@ -20,7 +20,7 @@ Z-SUITE nu are linie de comandă, deci aici doar se pregătește modelul: `verif
 
 ## Profilurile OrcaSlicer
 
-OrcaSlicer 2.5 ține profilurile în pachete `.opc` binare. Din linia de comandă, un profil de sistem numit doar prin nume primește valori generice: placă de 200×200 și G-code de pornire generic, nu cel de H2D. De aceea MCP-ul citește profilurile JSON originale din `profile\_sursa`, luate din depozitul OrcaSlicer (eticheta v2.5.4), și îi dă slicerului profiluri complete. Când actualizezi OrcaSlicer, adu profilurile aceleiași versiuni. În comanda de mai jos, înlocuiește `v2.5.4` cu eticheta versiunii noi:
+OrcaSlicer 2.5 ține profilurile în pachete `.opc` binare. Din linia de comandă, un profil de sistem numit doar prin nume primește valori generice: placă de 200×200 și G-code de pornire generic, nu cel de H2D. De aceea MCP-ul citește profilurile JSON originale din `profile\_sursa`, luate din depozitul OrcaSlicer (eticheta v2.5.4), și îi dă slicerului profiluri complete. Când actualizezi OrcaSlicer, rulează din nou `instaleaza.ps1`: citește versiunea instalată și aduce profilurile ei. De mână, cu eticheta versiunii noi în locul lui `v2.5.4`:
 
 ```powershell
 git -C "profile\_sursa" fetch --depth 1 origin tag v2.5.4; git -C "profile\_sursa" checkout v2.5.4
@@ -37,15 +37,21 @@ Placa implicită e `Textured PEI Plate` (în `config.json`, `imprimante.h2d.orca
 
 Partea de imprimantă e scrisă după protocolul cunoscut al imprimantelor Bambu (LAN), dar **nu a fost încă încercată pe H2D-ul tău**. Prima pornire se face cu tine de față.
 
-## Instalare din nou
+## Instalare
+
+Pe Windows, într-un PowerShell. Comanda instalează ce lipsește (Git, Python 3.11, OrcaSlicer 2.5.4, Claude Code, prin winget), descarcă MCP-ul în `%USERPROFILE%\3Dprint-mcp`, îi face mediul Python, aduce profilurile Bambu potrivite versiunii OrcaSlicer, îl înregistrează la Claude Code ca `print` și rulează proba:
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install mcp trimesh numpy scipy matplotlib paho-mqtt rtree networkx manifold3d mapbox-earcut shapely fast-simplification
-git clone --depth 1 --branch v2.5.4 --filter=blob:none --sparse https://github.com/OrcaSlicer/OrcaSlicer.git profile\_sursa
-git -C profile\_sursa sparse-checkout set --no-cone /resources/profiles/BBL/ /resources/profiles/BBL.json
-claude mcp add print -s user -- "<cale>\.venv\Scripts\python.exe" "<cale>\server.py"
+irm https://raw.githubusercontent.com/raduandrei-source/3Dprint-mcp/main/instaleaza.ps1 | iex
 ```
+
+În alt folder:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/raduandrei-source/3Dprint-mcp/main/instaleaza.ps1))) -Folder "D:\3Dprint-mcp"
+```
+
+Din depozitul deja descărcat: `powershell -ExecutionPolicy Bypass -File instaleaza.ps1`. Opțiuni: `-FaraProba` (sare peste probă), `-FaraClaude` (nu instalează și nu înregistrează Claude Code). Scriptul se poate rula din nou oricând; după o actualizare a OrcaSlicer aduce profilurile versiunii noi.
 
 La prima rulare, `config.json` se creează din `config.exemplu.json`. Nu intră în git, pentru că ține codul de acces al imprimantei.
 
