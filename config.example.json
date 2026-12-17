@@ -1,0 +1,34 @@
+{
+  "orca_path": "C:\\Program Files\\OrcaSlicer\\orca-slicer.exe",
+  "profiles_path": null,
+  "default_printer": "h2d",
+  "printers": {
+    "h2d": {
+      "name": "Bambu Lab H2D",
+      "type": "bambu",
+      "build_volume_mm": [325, 320, 325],
+      "overhang_angle": 30,
+      "line_width": 0.42,
+      "orca": {
+        "printer": "Bambu Lab H2D 0.4 nozzle",
+        "process": "0.20mm Standard @BBL H2D",
+        "filament": "Bambu PLA Basic @BBL H2D",
+        "plate": "Textured PEI Plate"
+      }
+    },
+    "m300": {
+      "name": "Zortrax M300",
+      "type": "zortrax",
+      "build_volume_mm": [300, 300, 300],
+      "overhang_angle": 30,
+      "line_width": 0.4
+    }
+  },
+  "bambu": {
+    "ip": "",
+    "serial": "",
+    "access_code": "",
+    "url_prefix": "file:///sdcard/",
+    "ftp_folder": "/"
+  }
+}

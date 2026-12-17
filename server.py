@@ -1,12 +1,13 @@
-"""MCP de imprimare 3D: verificare, orientare, feliere (OrcaSlicer) și imprimanta Bambu.
+"""3D printing MCP: checks, orientation, slicing (OrcaSlicer) and the Bambu printer.
 
-Pornire: .venv\\Scripts\\python.exe server.py   (stdio)
+Start: .venv\\Scripts\\python.exe server.py   (stdio)
 """
 from __future__ import annotations
 
+import functools
 import json
-import shutil
 import re
+import shutil
 import sys
 import tempfile
 import zipfile
@@ -14,32 +15,31 @@ from pathlib import Path
 
 import numpy as np
 
-VERSIUNE = "0.1.0"
-AICI = Path(__file__).resolve().parent
-sys.path.insert(0, str(AICI))
-
-import functools  # noqa: E402
+VERSION = "0.2.0"
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 
 from mcp.server.mcpserver import Image, MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
-from print_mcp import bambu, geometrie as geo, orca, stick  # noqa: E402
+from print_mcp import bambu, geometry as geo, orca, usb  # noqa: E402
 
-INSTRUCTIUNI = """\
-Unelte pentru imprimarea 3D: Bambu Lab H2D (felierea în OrcaSlicer, trimiterea \
-prin rețeaua locală) și Zortrax M300 (felierea rămâne în Z-SUITE; aici doar pregătirea STL-ului).
-Unități: milimetri, Z în sus. O orientare se descrie prin fața/direcția modelului care ajunge jos pe placă.
-Ordinea obișnuită: verifica_model → orienteaza (opțional cu fete_protejate) → feliaza / compara_setari \
-→ imprimanta_trimite_fisier → imprimanta_porneste. Fără rețea: feliaza → copiaza_pe_stick, iar utilizatorul \
-pornește printarea de pe ecranul imprimantei.
-imprimanta_porneste și imprimanta_comanda mișcă o mașină reală: apelează-le numai după ce utilizatorul a \
-confirmat în chat fișierul, placa și filamentul (sau acțiunea). Răspunde în limba utilizatorului."""
+INSTRUCTIONS = """\
+Tools for 3D printing: Bambu Lab H2D (slicing in OrcaSlicer, sending over the local \
+network) and Zortrax M300 (slicing stays in Z-SUITE; here only the STL is prepared).
+Units: millimetres, Z up. An orientation is described by the face/direction of the model that ends up \
+down on the plate.
+The usual order: check_model → orient (optionally with protected_faces) → slice / compare_settings \
+→ printer_upload → printer_start. Without a network: slice → copy_to_usb, and the user starts the print \
+from the printer's screen. open_in_orca opens the same job in the OrcaSlicer window.
+printer_start and printer_command move a real machine: call them only after the user has confirmed \
+the file, plate and filament (or the action) in the chat. Answer in the user's language."""
 
-_server = MCPServer("print", instructions=INSTRUCTIUNI, version=VERSIUNE)
+_server = MCPServer("print", instructions=INSTRUCTIONS, version=VERSION)
 
 
-class _Unelte:
-    """Ca mcp.tool(), dar orice eroare ajunge la Claude cu mesajul ei (în română)."""
+class _Tools:
+    """Like mcp.tool(), but any error reaches Claude with its message."""
 
     def __init__(self, s: MCPServer):
         self.s = s
@@ -62,29 +62,29 @@ class _Unelte:
         return getattr(self.s, n)
 
 
-mcp = _Unelte(_server)
+mcp = _Tools(_server)
 
 
-# ---------------------------------------------------------------- utilitare
+# ---------------------------------------------------------------- helpers
 
 def cfg() -> dict:
-    """config.json, creat la prima rulare din config.exemplu.json (config.json nu intră în git:
-    ține codul de acces al imprimantei)."""
-    c = AICI / "config.json"
+    """config.json, created on the first run from config.example.json (config.json stays out of git:
+    it holds the printer's access code)."""
+    c = HERE / "config.json"
     if not c.exists():
-        shutil.copyfile(AICI / "config.exemplu.json", c)
+        shutil.copyfile(HERE / "config.example.json", c)
     return json.loads(c.read_text(encoding="utf-8"))
 
 
-def imprimanta(cheie: str | None) -> tuple[str, dict]:
+def printer_cfg(key: str | None) -> tuple[str, dict]:
     c = cfg()
-    k = (cheie or c.get("imprimanta_implicita", "h2d")).lower()
-    if k not in c["imprimante"]:
-        raise ValueError(f"Imprimantă necunoscută „{cheie}”. Am: {', '.join(c['imprimante'])}")
-    return k, c["imprimante"][k]
+    k = (key or c.get("default_printer", "h2d")).lower()
+    if k not in c["printers"]:
+        raise ValueError(f"Unknown printer “{key}”. Configured: {', '.join(c['printers'])}")
+    return k, c["printers"][k]
 
 
-def folder_iesire(model: Path, folder: str | None) -> Path:
+def output_folder(model: Path, folder: str | None) -> Path:
     if folder:
         f = Path(folder)
     elif model.parent.name.lower() == "print":
@@ -95,15 +95,19 @@ def folder_iesire(model: Path, folder: str | None) -> Path:
     return f
 
 
-def _felie(imp: dict, modele, *, folder: Path, nume: str, proces=None, filamente=None,
-           setari_proces=None, setari_filament=None, orienteaza=False, aranjeaza=True, timeout=900):
+def _orca_args(pr: dict, process, filaments) -> dict:
     c = cfg()
-    o = imp["orca"]
-    return orca.feliaza([str(m) for m in modele], imprimanta=o["imprimanta"], proces=proces or o["proces"],
-                        filamente=filamente or [o["filament"]], setari_proces=setari_proces,
-                        setari_filament=setari_filament, orienteaza=orienteaza, aranjeaza=aranjeaza,
-                        folder=folder, nume=nume, orca_cale=c.get("orca_cale"), placa=o.get("placa"),
-                        profile_cale=c.get("profile_json"), timeout=timeout)
+    o = pr["orca"]
+    return {"printer": o["printer"], "process": process or o["process"],
+            "filaments": filaments or [o["filament"]], "orca_path": c.get("orca_path"),
+            "plate": o.get("plate"), "profiles_path": c.get("profiles_path")}
+
+
+def _slice(pr: dict, models, *, folder: Path, name: str, process=None, filaments=None,
+           process_settings=None, filament_settings=None, orient=False, arrange=True, timeout=900):
+    return orca.slice_models([str(m) for m in models], process_settings=process_settings,
+                             filament_settings=filament_settings, orient=orient, arrange=arrange,
+                             folder=folder, name=name, timeout=timeout, **_orca_args(pr, process, filaments))
 
 
 def _json(d) -> str:
@@ -122,29 +126,35 @@ def _json(d) -> str:
     return json.dumps(d, ensure_ascii=False, indent=1, default=conv)
 
 
-def _rezumat_feliere(r: dict) -> dict:
-    o = {"fisier": r["fisier"], "durata_feliere_s": r.get("durata_feliere_s"),
-         "in_afara_placii": r.get("in_afara_placii"), "suport_folosit": r.get("suport_folosit"),
-         "profiluri": r.get("profiluri")}
-    for p in r.get("placi", []):
-        o.setdefault("placi", []).append({k: p.get(k) for k in (
-            "placa", "timp_estimat", "straturi", "filament_grame", "filament_grame_total",
-            "filament_mm", "setari")})
+def _slice_summary(r: dict) -> dict:
+    o = {"file": r["file"], "slicing_duration_s": r.get("slicing_duration_s"),
+         "outside_plate": r.get("outside_plate"), "support_used": r.get("support_used"),
+         "profiles": r.get("profiles")}
+    for p in r.get("plates", []):
+        o.setdefault("plates", []).append({k: p.get(k) for k in (
+            "plate", "estimated_time", "layers", "filament_grams", "filament_grams_total",
+            "filament_mm", "settings")})
     return o
 
 
-def _orca_orientare(model: Path, c: dict) -> np.ndarray | None:
-    """Direcția „jos” aleasă de auto-orientarea OrcaSlicer, în coordonatele modelului."""
-    imp = next((v for v in c["imprimante"].values() if v.get("tip") == "bambu" and "orca" in v), None)
-    if imp is None:
+def _bambu_printer(key: str | None) -> dict:
+    _, pr = printer_cfg(key)
+    if pr.get("type") != "bambu":
+        raise ValueError(f"{pr['name']} is not sliced in OrcaSlicer. Use orient and Z-SUITE.")
+    return pr
+
+
+def _orca_orientation(model: Path, c: dict) -> np.ndarray | None:
+    """The “down” direction chosen by OrcaSlicer's auto-orient, in model coordinates."""
+    pr = next((v for v in c["printers"].values() if v.get("type") == "bambu" and "orca" in v), None)
+    if pr is None:
         return None
     with tempfile.TemporaryDirectory(prefix="orca_or_") as t:
         try:
-            r = _felie(imp, [model], folder=Path(t), nume="orient", orienteaza=True, aranjeaza=False,
-                       timeout=600)
+            r = _slice(pr, [model], folder=Path(t), name="orient", orient=True, arrange=False, timeout=600)
         except Exception:
             return None
-        rot = r.get("rotatii") or []
+        rot = r.get("rotations") or []
     if not rot:
         return None
     R = np.array(rot[0])
@@ -152,313 +162,304 @@ def _orca_orientare(model: Path, c: dict) -> np.ndarray | None:
     return d / np.linalg.norm(d)
 
 
-# ---------------------------------------------------------------- unelte: model
+# ---------------------------------------------------------------- tools: model
 
 @mcp.tool()
-def verifica_model(cale: str, imprimanta_cheie: str | None = None, scara: float = 1.0) -> str:
-    """Verifică un STL/OBJ/3MF/PLY înainte de imprimare: unități, dacă e închis, normale,
-    corpuri separate, dacă încape în volumul imprimantei, grosimea pereților față de lățimea liniei.
+def check_model(path: str, printer: str | None = None, scale: float = 1.0) -> str:
+    """Checks an STL/OBJ/3MF/PLY before printing: units, whether it is closed, normals,
+    separate bodies, whether it fits the printer's build volume, wall thickness against the line width.
 
-    imprimanta_cheie: „h2d” sau „m300” (din config.json). scara: 1000 dacă modelul e în metri.
+    printer: “h2d” or “m300” (from config.json). scale: 1000 if the model is in metres, 10 if in cm.
     """
-    k, imp = imprimanta(imprimanta_cheie)
-    m = geo.incarca(cale, scara)
-    r = geo.verifica(m, imp["volum_mm"], imp.get("latime_linie", 0.42))
-    r["imprimanta"] = imp["nume"]
+    _, pr = printer_cfg(printer)
+    m = geo.load(path, scale)
+    r = geo.check(m, pr["build_volume_mm"], pr.get("line_width", 0.42))
+    r["printer"] = pr["name"]
     return _json(r)
 
 
 @mcp.tool()
-def orienteaza(cale: str, imprimanta_cheie: str | None = None, fete_protejate: list | None = None,
-               directie_incarcare: str | list | None = None, prioritate: str = "echilibrat",
-               unghi_prag: float | None = None, nr_variante: int = 4, cu_orca: bool = True,
-               feliaza_variantele: bool = False, scara: float = 1.0, folder: str | None = None):
-    """Caută orientarea cu cele mai puține suporturi și scrie câte un STL rotit pentru fiecare variantă
-    bună, plus o imagine (roșu = cere suport, verde = pe placă, albastru = fețe protejate).
+def orient(path: str, printer: str | None = None, protected_faces: list | None = None,
+           load_direction: str | list | None = None, priority: str = "balanced",
+           overhang_angle: float | None = None, max_options: int = 4, with_orca: bool = True,
+           slice_options: bool = False, scale: float = 1.0, folder: str | None = None):
+    """Looks for the orientation with the least support and writes a rotated STL for each good
+    option, plus a picture (red = needs support, green = on the plate, blue = protected faces).
 
-    fete_protejate: fețele care trebuie să iasă curate, ca direcții ale normalei în coordonatele
-      modelului: ["+Y", "-X"] sau [[0, 0.7, 0.7]]. Nu primesc suport și nu stau pe placă.
-    directie_incarcare: direcția din care e solicitată piesa („+Z”...); o ține în planul straturilor.
-    prioritate: echilibrat | suport | calitate | viteza | rezistenta.
-    unghi_prag: unghiul față de orizontală sub care o suprafață cere suport (implicit din config, 30°).
-    cu_orca: adaugă ca variantă și auto-orientarea din OrcaSlicer.
-    feliaza_variantele: feliază fiecare variantă în OrcaSlicer (cu suport tree) și dă timpul și
-      gramele reale. Merge doar pentru imprimantele Bambu.
-    Pentru Zortrax M300, STL-urile rotite se deschid direct în Z-SUITE (păstrează orientarea).
+    protected_faces: the faces that must come out clean, as normal directions in model coordinates:
+      ["+Y", "-X"] or [[0, 0.7, 0.7]]. They get no support and do not go on the plate.
+    load_direction: the direction the part is loaded from (“+Z”...); keeps it in the layer plane.
+    priority: balanced | support | quality | speed | strength.
+    overhang_angle: the angle from horizontal below which a surface needs support (default from config, 30°).
+    with_orca: also adds OrcaSlicer's auto-orient as an option.
+    slice_options: slices each option in OrcaSlicer (with tree support) and gives the real time and
+      grams. Bambu printers only.
+    For the Zortrax M300, the rotated STLs open straight in Z-SUITE (it keeps the orientation).
     """
-    k, imp = imprimanta(imprimanta_cheie)
+    _, pr = printer_cfg(printer)
     c = cfg()
-    model = Path(cale)
-    m = geo.incarca(model, scara)
-    prag = float(unghi_prag if unghi_prag is not None else imp.get("unghi_prag", 30))
+    model = Path(path)
+    m = geo.load(model, scale)
+    angle = float(overhang_angle if overhang_angle is not None else pr.get("overhang_angle", 30))
     extra = []
-    if cu_orca and scara == 1.0:
-        d = _orca_orientare(model, c)
+    if with_orca and scale == 1.0:
+        d = _orca_orientation(model, c)
         if d is not None:
             extra.append((d, "OrcaSlicer auto-orient"))
-    ev = geo.orienteaza(m, unghi_prag=prag, fete_protejate=fete_protejate,
-                        directie_incarcare=directie_incarcare, prioritate=prioritate,
-                        volum=imp["volum_mm"], extra=extra)
-    alese = ev[:max(1, nr_variante)]
-    orca_ev = next((e for e in ev if e.sursa.startswith("OrcaSlicer")), None)
-    if orca_ev is not None and orca_ev not in alese:
-        alese.append(orca_ev)
-    out = folder_iesire(model, folder)
-    variante = []
-    for i, e in enumerate(alese, 1):
-        r = geo.rezumat(e, m)
-        r["varianta"] = i
-        stl = out / f"{model.stem}_orientare_{i}.stl"
-        geo.aplica_orientare(m, e.jos).export(stl)
+    ev = geo.orient(m, overhang_angle=angle, protected_faces=protected_faces,
+                    load_direction=load_direction, priority=priority,
+                    volume=pr["build_volume_mm"], extra=extra)
+    chosen = ev[:max(1, max_options)]
+    orca_ev = next((e for e in ev if e.source.startswith("OrcaSlicer")), None)
+    if orca_ev is not None and orca_ev not in chosen:
+        chosen.append(orca_ev)
+    out = output_folder(model, folder)
+    options = []
+    for i, e in enumerate(chosen, 1):
+        r = geo.summary(e, m)
+        r["option"] = i
+        stl = out / f"{model.stem}_orientation_{i}.stl"
+        geo.apply_orientation(m, e.down).export(stl)
         r["stl"] = str(stl)
-        variante.append(r)
-    png = geo.imagine_variante(m, alese, prag, fete_protejate, 25.0, out / f"{model.stem}_orientari.png")
-    if feliaza_variantele:
-        if imp.get("tip") != "bambu":
-            for v in variante:
-                v["feliere"] = "Doar pentru Bambu; pentru Zortrax feliază în Z-SUITE."
+        options.append(r)
+    png = geo.options_image(m, chosen, angle, protected_faces, 25.0, out / f"{model.stem}_orientations.png")
+    if slice_options:
+        if pr.get("type") != "bambu":
+            for o in options:
+                o["slicing"] = "Bambu only; for the Zortrax, slice in Z-SUITE."
         else:
-            for v in variante:
+            for o in options:
                 try:
-                    r = _felie(imp, [v["stl"]], folder=out, nume=f"{model.stem}_orientare_{v['varianta']}",
-                               setari_proces={"enable_support": "1", "support_type": "tree(auto)",
-                                              "support_threshold_angle": str(int(prag))})
-                    p = r["placi"][0]
-                    v["feliere"] = {"timp": p.get("timp_estimat"), "grame": p.get("filament_grame_total"),
-                                    "straturi": p.get("straturi"), "fisier": r["fisier"]}
+                    r = _slice(pr, [o["stl"]], folder=out, name=f"{model.stem}_orientation_{o['option']}",
+                               process_settings={"enable_support": "1", "support_type": "tree(auto)",
+                                                 "support_threshold_angle": str(int(angle))})
+                    p = r["plates"][0]
+                    o["slicing"] = {"time": p.get("estimated_time"), "grams": p.get("filament_grams_total"),
+                                    "layers": p.get("layers"), "file": r["file"]}
                 except Exception as ex:
-                    v["feliere"] = f"eroare: {ex}"
-    rez = {"imprimanta": imp["nume"], "unghi_prag": prag, "prioritate": prioritate,
-           "fete_protejate": fete_protejate, "variante": variante, "imagine": str(png),
-           "nota": "Volumul de suport e o estimare geometrică (coloane verticale sub consolă); "
-                   "felierea dă cifra reală."}
-    return [_json(rez), Image(path=png)]
+                    o["slicing"] = f"error: {ex}"
+    res = {"printer": pr["name"], "overhang_angle": angle, "priority": priority,
+           "protected_faces": protected_faces, "options": options, "image": str(png),
+           "note": "The support volume is a geometric estimate (vertical columns under the overhang); "
+                   "slicing gives the real figure."}
+    return [_json(res), Image(path=png)]
 
 
 @mcp.tool()
-def taie_model(cale: str, punct: list[float], normala: str | list[float], scara: float = 1.0,
-               folder: str | None = None) -> str:
-    """Taie modelul cu un plan (punct și normală, în mm, coordonatele modelului) și închide
-    tăieturile. Scrie două STL-uri: _parte_A (spre normală) și _parte_B. Folosește-l când nicio
-    orientare nu scapă de suporturi sau când piesa nu încape."""
-    model = Path(cale)
-    m = geo.incarca(model, scara)
-    a, b = geo.taie(m, punct, normala)
-    out = folder_iesire(model, folder)
-    fa, fb = out / f"{model.stem}_parte_A.stl", out / f"{model.stem}_parte_B.stl"
+def cut_model(path: str, point: list[float], normal: str | list[float], scale: float = 1.0,
+              folder: str | None = None) -> str:
+    """Cuts the model with a plane (point and normal, in mm, model coordinates) and closes the
+    cuts. Writes two STLs: _part_A (towards the normal) and _part_B. Use it when no orientation
+    avoids supports or when the part does not fit."""
+    model = Path(path)
+    m = geo.load(model, scale)
+    a, b = geo.cut(m, point, normal)
+    out = output_folder(model, folder)
+    fa, fb = out / f"{model.stem}_part_A.stl", out / f"{model.stem}_part_B.stl"
     a.export(fa)
     b.export(fb)
-    return _json({"parte_A": {"stl": str(fa), "dimensiuni_mm": a.extents.round(1).tolist(), "inchis": a.is_watertight},
-                  "parte_B": {"stl": str(fb), "dimensiuni_mm": b.extents.round(1).tolist(), "inchis": b.is_watertight}})
+    return _json({"part_A": {"stl": str(fa), "dimensions_mm": a.extents.round(1).tolist(), "watertight": a.is_watertight},
+                  "part_B": {"stl": str(fb), "dimensions_mm": b.extents.round(1).tolist(), "watertight": b.is_watertight}})
 
 
-# ---------------------------------------------------------------- unelte: OrcaSlicer
+# ---------------------------------------------------------------- tools: OrcaSlicer
 
 @mcp.tool()
-def profile_orca(cauta: str = "H2D", tip: str | None = None) -> str:
-    """Listează profilurile de sistem Bambu din OrcaSlicer care conțin textul „cauta”.
-    tip: machine | process | filament (implicit toate). Numele se dau exact la feliaza."""
-    P = orca.profile(cfg().get("profile_json"))
-    cuv = [w.lower() for w in cauta.split()]
+def orca_profiles(search: str = "H2D", kind: str | None = None) -> str:
+    """Lists the Bambu system profiles in OrcaSlicer whose name contains every word of “search”.
+    kind: machine | process | filament (default all). Give the names exactly to slice."""
+    P = orca.profiles(cfg().get("profiles_path"))
+    words = [w.lower() for w in search.split()]
     out = {}
-    for t in ("machine", "process", "filament"):
-        if tip and t != tip:
+    for k in ("machine", "process", "filament"):
+        if kind and k != kind:
             continue
-        out[t] = [x for x in P.lista(t) if all(w in x.lower() for w in cuv)]
+        out[k] = [x for x in P.names(k) if all(w in x.lower() for w in words)]
     return _json(out)
 
 
 @mcp.tool()
-def feliaza(modele: list[str], imprimanta_cheie: str | None = None, proces: str | None = None,
-            filamente: list[str] | None = None, setari_proces: dict | None = None,
-            setari_filament: dict | None = None, orienteaza_auto: bool = False,
-            nume: str | None = None, folder: str | None = None) -> str:
-    """Feliază unul sau mai multe modele în OrcaSlicer pentru imprimanta Bambu și scrie un
-    .gcode.3mf gata de trimis. Dă timpul, straturile, filamentul (mm și grame) și setările-cheie.
+def slice(models: list[str], printer: str | None = None, process: str | None = None,
+          filaments: list[str] | None = None, process_settings: dict | None = None,
+          filament_settings: dict | None = None, auto_orient: bool = False,
+          name: str | None = None, folder: str | None = None) -> str:
+    """Slices one or more models in OrcaSlicer for the Bambu printer and writes a .gcode.3mf
+    ready to send. Gives the time, layers, filament (mm and grams) and the key settings.
 
-    proces / filamente: nume exacte de profil (vezi profile_orca); implicit cele din config.json.
-      Mai multe filamente = sloturi AMS 1, 2, ...
-    setari_proces: chei OrcaSlicer suprascrise, de ex. {"layer_height": "0.16",
+    process / filaments: exact profile names (see orca_profiles); default from config.json.
+      Several filaments = AMS slots 1, 2, ...
+    process_settings: OrcaSlicer keys to override, e.g. {"layer_height": "0.16",
       "sparse_infill_density": "10%", "sparse_infill_pattern": "lightning", "enable_support": "1",
       "support_type": "tree(auto)", "support_style": "organic" | "tree_slim" | "tree_strong" |
-      "tree_hybrid" (la copac, „default” = organic), "wall_loops": "3", "ironing_type": "top", "seam_position": "back",
-      "adaptive_layer_height": "1", "wall_generator": "arachne", "outer_wall_speed": "120"}.
-    orienteaza_auto: lasă OrcaSlicer să rotească modelele (altfel păstrează orientarea din fișier).
+      "tree_hybrid" (for trees, “default” = organic), "wall_loops": "3", "ironing_type": "top",
+      "seam_position": "back", "adaptive_layer_height": "1", "wall_generator": "arachne",
+      "outer_wall_speed": "120", "brim_type": "outer_only" | "brim_ears" | "no_brim", "brim_width": "5"}.
+    auto_orient: lets OrcaSlicer rotate the models (otherwise the file's orientation is kept).
     """
-    k, imp = imprimanta(imprimanta_cheie)
-    if imp.get("tip") != "bambu":
-        raise ValueError(f"{imp['nume']} nu se feliază în OrcaSlicer. Folosește orienteaza și Z-SUITE.")
-    m0 = Path(modele[0])
-    out = folder_iesire(m0, folder)
-    r = _felie(imp, modele, folder=out, nume=nume or m0.stem, proces=proces, filamente=filamente,
-               setari_proces=setari_proces, setari_filament=setari_filament, orienteaza=orienteaza_auto)
-    return _json(_rezumat_feliere(r))
+    pr = _bambu_printer(printer)
+    m0 = Path(models[0])
+    out = output_folder(m0, folder)
+    r = _slice(pr, models, folder=out, name=name or m0.stem, process=process, filaments=filaments,
+               process_settings=process_settings, filament_settings=filament_settings, orient=auto_orient)
+    return _json(_slice_summary(r))
 
 
 @mcp.tool()
-def compara_setari(cale: str, variante: list[dict], imprimanta_cheie: str | None = None,
-                   folder: str | None = None) -> str:
-    """Feliază același model cu mai multe seturi de setări și pune alături timpul, gramele și straturile.
+def compare_settings(path: str, options: list[dict], printer: str | None = None,
+                     folder: str | None = None) -> str:
+    """Slices the same model with several sets of settings and puts the time, grams and layers side by side.
 
-    variante: [{"eticheta": "rapid", "proces": "0.24mm Standard @BBL H2D",
-                "setari_proces": {"sparse_infill_pattern": "lightning"}}, {"eticheta": "fin", ...}]
-      Fiecare câmp în afară de eticheta e opțional (lipsă = profilul implicit din config).
+    options: [{"label": "fast", "process": "0.24mm Standard @BBL H2D",
+               "process_settings": {"sparse_infill_pattern": "lightning"}}, {"label": "fine", ...}]
+      Every field except label is optional (missing = the default profile from config).
     """
-    k, imp = imprimanta(imprimanta_cheie)
-    if imp.get("tip") != "bambu":
-        raise ValueError("Compararea prin feliere merge doar pentru imprimantele Bambu.")
-    c = cfg()
-    model = Path(cale)
-    out = folder_iesire(model, folder)
-    tabel = []
-    for i, v in enumerate(variante, 1):
-        et = v.get("eticheta") or f"v{i}"
-        sigur = re.sub(r"[^\w\-]+", "_", et)
+    pr = _bambu_printer(printer)
+    model = Path(path)
+    out = output_folder(model, folder)
+    table = []
+    for i, o in enumerate(options, 1):
+        label = o.get("label") or f"v{i}"
+        safe = re.sub(r"[^\w\-]+", "_", label)
         try:
-            r = _felie(imp, [model], folder=out, nume=f"{model.stem}_{sigur}", proces=v.get("proces"),
-                       filamente=v.get("filamente"), setari_proces=v.get("setari_proces"),
-                       setari_filament=v.get("setari_filament"))
-            p = r["placi"][0]
-            tabel.append({"eticheta": et, "timp": p.get("timp_estimat"), "timp_secunde": p.get("timp_secunde"),
-                          "grame": p.get("filament_grame_total"), "straturi": p.get("straturi"),
-                          "suport_folosit": r.get("suport_folosit"), "fisier": r["fisier"],
-                          "setari": p.get("setari")})
+            r = _slice(pr, [model], folder=out, name=f"{model.stem}_{safe}", process=o.get("process"),
+                       filaments=o.get("filaments"), process_settings=o.get("process_settings"),
+                       filament_settings=o.get("filament_settings"))
+            p = r["plates"][0]
+            table.append({"label": label, "time": p.get("estimated_time"), "time_seconds": p.get("time_seconds"),
+                          "grams": p.get("filament_grams_total"), "layers": p.get("layers"),
+                          "support_used": r.get("support_used"), "file": r["file"],
+                          "settings": p.get("settings")})
         except Exception as ex:
-            tabel.append({"eticheta": et, "eroare": str(ex)})
-    ok = [t for t in tabel if t.get("timp_secunde")]
+            table.append({"label": label, "error": str(ex)})
+    ok = [t for t in table if t.get("time_seconds")]
     if ok:
-        ref = ok[0]["timp_secunde"]
+        ref = ok[0]["time_seconds"]
         for t in ok:
-            t["timp_fata_de_prima_procent"] = round(100 * t["timp_secunde"] / ref)
-    return _json(tabel)
+            t["time_vs_first_percent"] = round(100 * t["time_seconds"] / ref)
+    return _json(table)
 
 
 @mcp.tool()
-def deschide_in_orca(modele: list[str], imprimanta_cheie: str | None = None, proces: str | None = None,
-                     filamente: list[str] | None = None, setari_proces: dict | None = None,
-                     setari_filament: dict | None = None, orienteaza_auto: bool = False,
-                     nume: str | None = None, folder: str | None = None, deschide: bool = True) -> str:
-    """Scrie un proiect OrcaSlicer nefeliat (.3mf) cu modelele așezate pe placă și cu exact aceste
-    setări, apoi îl deschide în fereastra OrcaSlicer. Acolo utilizatorul vede piesa pe profilurile
-    Bambu, cu setările schimbate marcate, le poate modifica și feliază singur.
+def open_in_orca(models: list[str], printer: str | None = None, process: str | None = None,
+                 filaments: list[str] | None = None, process_settings: dict | None = None,
+                 filament_settings: dict | None = None, auto_orient: bool = False,
+                 name: str | None = None, folder: str | None = None, launch: bool = True) -> str:
+    """Writes an unsliced OrcaSlicer project (.3mf) with the models placed on the plate and exactly
+    these settings, then opens it in the OrcaSlicer window. There the user sees the part on the
+    Bambu profiles, with the changed settings marked, can change them and slices it there.
 
-    Primește aceiași parametri ca feliaza: pentru a deschide ce ai feliat, dă aceleași modele,
-    proces, filamente și setări. deschide=False doar scrie proiectul.
+    Takes the same parameters as slice: to open what you sliced, pass the same models, process,
+    filaments and settings. launch=False only writes the project.
     """
-    k, imp = imprimanta(imprimanta_cheie)
-    if imp.get("tip") != "bambu":
-        raise ValueError(f"{imp['nume']} nu se feliază în OrcaSlicer. Folosește orienteaza și Z-SUITE.")
-    c = cfg()
-    o = imp["orca"]
-    m0 = Path(modele[0])
-    out = folder_iesire(m0, folder)
-    r = orca.proiect([str(m) for m in modele], imprimanta=o["imprimanta"], proces=proces or o["proces"],
-                     filamente=filamente or [o["filament"]], setari_proces=setari_proces,
-                     setari_filament=setari_filament, orienteaza=orienteaza_auto, folder=out,
-                     nume=f"{nume or m0.stem}_proiect", orca_cale=c.get("orca_cale"), placa=o.get("placa"),
-                     profile_cale=c.get("profile_json"))
-    if deschide:
-        orca.deschide(r["fisier"], c.get("orca_cale"))
-    r["deschis_in_orca"] = deschide
-    r["nota"] = ("În OrcaSlicer setările schimbate apar marcate față de profilul Bambu. Dacă Orca întreabă "
-                 "ce face cu presetările din proiect, alege să le păstreze (Keep / Use project presets).")
+    pr = _bambu_printer(printer)
+    m0 = Path(models[0])
+    out = output_folder(m0, folder)
+    a = _orca_args(pr, process, filaments)
+    r = orca.project([str(m) for m in models], process_settings=process_settings,
+                     filament_settings=filament_settings, orient=auto_orient, folder=out,
+                     name=f"{name or m0.stem}_project", **a)
+    if launch:
+        orca.launch(r["file"], a["orca_path"])
+    r["opened_in_orca"] = launch
+    r["note"] = ("In OrcaSlicer the changed settings are marked against the Bambu profile. If Orca asks "
+                 "what to do with the project's presets, keep them (Keep / Use project presets).")
     return _json(r)
 
 
-# ---------------------------------------------------------------- unelte: stick USB
+# ---------------------------------------------------------------- tools: USB stick
 
-@mcp.tool()
-def stickuri_usb() -> str:
-    """Listează stickurile USB conectate la calculator: literă, nume, sistem de fișiere, spațiu liber
-    și dacă merg în H2D (FAT32 sau exFAT)."""
-    return _json([{k: v for k, v in s.items() if k != "liber_octeti"} for s in stick.stickuri()])
+_EJECT_NOTE = ("Close the windows and files open from the stick and try again. The copy made by "
+               "copy_to_usb is already written to the stick (fsync) and verified; with the Windows default "
+               "policy for sticks (“Quick removal”) it is safe to pull it out anyway.")
 
 
 @mcp.tool()
-def copiaza_pe_stick(cale: str, unitate: str | None = None, suprascrie: bool = False,
-                     scoate_dupa: bool = False) -> str:
-    """Copiază un fișier de imprimare în rădăcina stickului USB și verifică copia (SHA-256 și,
-    la 3MF, că arhiva e întreagă și feliată). Pentru H2D: .gcode.3mf de la feliaza, pornit apoi din
-    meniul de fișiere al imprimantei. Pentru Zortrax: .zcode exportat din Z-SUITE.
+def usb_drives() -> str:
+    """Lists the USB sticks connected to the computer: letter, label, file system, free space
+    and whether they work in the H2D (FAT32 or exFAT)."""
+    return _json([{k: v for k, v in s.items() if k != "free_bytes"} for s in usb.drives()])
 
-    unitate: „E:”; dacă lipsește și e un singur stick, îl folosește pe acela.
-    suprascrie: înlocuiește un fișier cu același nume (altfel refuză și spune ce e acolo).
-    scoate_dupa: scoatere în siguranță din Windows după copiere.
+
+@mcp.tool()
+def copy_to_usb(path: str, drive: str | None = None, overwrite: bool = False,
+                eject_after: bool = False) -> str:
+    """Copies a print file to the root of the USB stick and verifies the copy (SHA-256 and,
+    for a 3MF, that the archive is whole and sliced). For the H2D: the .gcode.3mf from slice, then
+    started from the printer's file menu. For the Zortrax: the .zcode exported from Z-SUITE.
+
+    drive: “E:”; if missing and there is only one stick, that one is used.
+    overwrite: replaces a file with the same name (otherwise refuses and says what is there).
+    eject_after: safe removal in Windows after copying.
     """
-    s = stick.alege(unitate)
-    r = stick.copiaza_in(Path(cale), Path(s["unitate"] + "\\"), suprascrie=suprascrie, liber=s["liber_octeti"])
-    r["stick"] = {k: v for k, v in s.items() if k != "liber_octeti"}
-    if not s["bun_pentru_h2d"] and r["fisier"]["tip"].startswith("Bambu"):
-        r["atentie"] = (f"Stickul e {s['sistem_fisiere']}: H2D citește doar FAT32 sau exFAT. "
-                        "Formatează-l exFAT înainte.")
-    if r["mb_pe_secunda"] < 10 and r["mb"] > 20:
-        r["atentie_viteza"] = "Stickul scrie sub 10 MB/s; Bambu cere peste 10 MB/s pentru H2D."
-    if scoate_dupa:
-        ok, motiv = stick.scoate(s["unitate"])
-        r["scos_in_siguranta"] = ok
+    s = usb.pick(drive)
+    r = usb.copy_to(Path(path), Path(s["drive"] + "\\"), overwrite=overwrite, free=s["free_bytes"])
+    r["stick"] = {k: v for k, v in s.items() if k != "free_bytes"}
+    if not s["good_for_h2d"] and r["file"]["type"].startswith("Bambu"):
+        r["warning"] = (f"The stick is {s['filesystem']}: the H2D reads only FAT32 or exFAT. "
+                        "Format it as exFAT first.")
+    if r["mb_per_second"] < 10 and r["mb"] > 20:
+        r["speed_warning"] = "The stick writes under 10 MB/s; Bambu asks for over 10 MB/s for the H2D."
+    if eject_after:
+        ok, reason = usb.eject(s["drive"])
+        r["ejected"] = ok
         if not ok:
-            r["nota_scoatere"] = motiv + ". " + _NOTA_SCOATERE
+            r["eject_note"] = reason + ". " + _EJECT_NOTE
     return _json(r)
 
 
 @mcp.tool()
-def scoate_stick(unitate: str) -> str:
-    """Scoaterea în siguranță a stickului (ca „Eject” din Explorer)."""
-    s = stick.alege(unitate)
-    ok, motiv = stick.scoate(s["unitate"])
-    return _json({"unitate": s["unitate"], "scos": ok,
-                  "nota": None if ok else motiv + ". " + _NOTA_SCOATERE})
+def eject_usb(drive: str) -> str:
+    """Safe removal of the stick (like “Eject” in Explorer)."""
+    s = usb.pick(drive)
+    ok, reason = usb.eject(s["drive"])
+    return _json({"drive": s["drive"], "ejected": ok,
+                  "note": None if ok else reason + ". " + _EJECT_NOTE})
 
 
-_NOTA_SCOATERE = ("Închide ferestrele și fișierele deschise de pe stick și reîncearcă. Copia făcută de "
-                  "copiaza_pe_stick e deja scrisă pe stick (fsync) și verificată; cu politica implicită a "
-                  "Windows pentru stickuri („Quick removal”) se poate scoate și așa.")
-
-
-# ---------------------------------------------------------------- unelte: imprimanta Bambu
+# ---------------------------------------------------------------- tools: Bambu printer
 
 @mcp.tool()
-def imprimanta_stare(brut: bool = False) -> str:
-    """Starea imprimantei Bambu din rețeaua locală: ce printează, procent, timp rămas, straturi,
-    temperaturi, erori HMS, filamentele din AMS. brut=True dă tot raportul MQTT."""
-    return _json(bambu.stare(cfg(), brut))
+def printer_status(raw: bool = False) -> str:
+    """The status of the Bambu printer on the local network: what it prints, percent, time left, layers,
+    temperatures, HMS errors, the filaments in the AMS. raw=True gives the whole MQTT report."""
+    return _json(bambu.status(cfg(), raw))
 
 
 @mcp.tool()
-def imprimanta_fisiere() -> str:
-    """Listează fișierele de pe stocarea imprimantei Bambu (prin FTPS)."""
-    return _json(bambu.listeaza_fisiere(cfg()))
+def printer_files() -> str:
+    """Lists the files on the Bambu printer's storage (over FTPS)."""
+    return _json(bambu.list_files(cfg()))
 
 
 @mcp.tool()
-def imprimanta_trimite_fisier(cale: str) -> str:
-    """Urcă un .gcode.3mf pe imprimanta Bambu (FTPS). Nu pornește printarea."""
-    p = Path(cale)
+def printer_upload(path: str) -> str:
+    """Uploads a .gcode.3mf to the Bambu printer (FTPS). Does not start the print."""
+    p = Path(path)
     if not p.name.endswith(".3mf"):
-        raise ValueError("Trimite fișierul .gcode.3mf scris de feliaza.")
+        raise ValueError("Send the .gcode.3mf file written by slice.")
     with zipfile.ZipFile(p) as z:
         if not any(re.fullmatch(r"Metadata/plate_\d+\.gcode", n) for n in z.namelist()):
-            raise ValueError("Fișierul 3MF nu e feliat (nu conține Metadata/plate_N.gcode).")
-    return _json(bambu.trimite_fisier(cfg(), p))
+            raise ValueError("The 3MF file is not sliced (it has no Metadata/plate_N.gcode).")
+    return _json(bambu.upload(cfg(), p))
 
 
 @mcp.tool()
-def imprimanta_porneste(fisier: str, placa: int = 1, foloseste_ams: bool = True,
-                        mapare_ams: list[int] | None = None, nivelare: bool = True,
-                        timelapse: bool = False) -> str:
-    """PORNEȘTE O PRINTARE REALĂ pe imprimanta Bambu, din fișierul urcat deja cu
-    imprimanta_trimite_fisier. Apelează numai după ce utilizatorul a confirmat în chat fișierul, placa
-    și filamentul. mapare_ams: pentru fiecare filament din fișier, tava AMS (0–3 = AMS 1,
-    4–7 = AMS 2...; 254 = bobina externă). Cere Developer Mode activat pe imprimantă."""
-    return _json(bambu.porneste(cfg(), fisier, placa=placa, foloseste_ams=foloseste_ams,
-                                mapare_ams=mapare_ams, nivelare=nivelare, timelapse=timelapse))
+def printer_start(file: str, plate: int = 1, use_ams: bool = True,
+                  ams_mapping: list[int] | None = None, bed_leveling: bool = True,
+                  timelapse: bool = False) -> str:
+    """STARTS A REAL PRINT on the Bambu printer, from the file already uploaded with
+    printer_upload. Call it only after the user has confirmed the file, plate and filament
+    in the chat. ams_mapping: for each filament in the file, the AMS tray (0–3 = AMS 1,
+    4–7 = AMS 2...; 254 = the external spool). Needs Developer Mode turned on in the printer."""
+    return _json(bambu.start(cfg(), file, plate=plate, use_ams=use_ams, ams_mapping=ams_mapping,
+                             bed_leveling=bed_leveling, timelapse=timelapse))
 
 
 @mcp.tool()
-def imprimanta_comanda(actiune: str) -> str:
-    """Pauză, reluare sau oprire a printării curente: actiune = pauza | reia | stop.
-    „stop” anulează printarea definitiv. Numai după confirmarea utilizatorului în chat."""
-    return _json(bambu.comanda(cfg(), actiune))
+def printer_command(action: str) -> str:
+    """Pauses, resumes or stops the current print: action = pause | resume | stop.
+    “stop” cancels the print for good. Only after the user has confirmed in the chat."""
+    return _json(bambu.command(cfg(), action))
 
 
 if __name__ == "__main__":

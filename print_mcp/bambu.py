@@ -1,8 +1,8 @@
-"""Legătura cu o imprimantă Bambu Lab în rețeaua locală (LAN Mode).
+"""Talking to a Bambu Lab printer on the local network (LAN Mode).
 
-MQTT peste TLS pe portul 8883 (utilizator „bblp”, parola = codul de acces de pe
-ecranul imprimantei) pentru stare și comenzi; FTPS implicit pe portul 990 pentru
-fișiere. Pornirea, pauza și oprirea cer Developer Mode activat pe imprimantă.
+MQTT over TLS on port 8883 (user “bblp”, password = the access code shown on the
+printer's screen) for status and commands; implicit FTPS on port 990 for files.
+Starting, pausing and stopping need Developer Mode turned on in the printer.
 """
 from __future__ import annotations
 
@@ -17,23 +17,23 @@ from pathlib import Path
 import paho.mqtt.client as mqtt
 
 
-class ConfigLipsa(RuntimeError):
+class MissingConfig(RuntimeError):
     pass
 
 
-def verifica_config(cfg: dict) -> dict:
+def check_config(cfg: dict) -> dict:
     b = cfg.get("bambu") or {}
-    lipsa = [k for k in ("ip", "serial", "cod_acces") if not str(b.get(k, "")).strip()]
-    if lipsa:
-        raise ConfigLipsa(
-            "Lipsesc din config.json, la „bambu”: " + ", ".join(lipsa)
-            + ". IP-ul, numărul de serie și codul de acces sunt pe ecranul imprimantei "
-              "(Setări → Rețea / LAN Mode).")
+    missing = [k for k in ("ip", "serial", "access_code") if not str(b.get(k, "")).strip()]
+    if missing:
+        raise MissingConfig(
+            "Missing from config.json, under “bambu”: " + ", ".join(missing)
+            + ". The IP, serial number and access code are on the printer's screen "
+              "(Settings → Network / LAN Mode).")
     return b
 
 
 def _ctx() -> ssl.SSLContext:
-    # imprimanta are un certificat semnat de Bambu, nu de o autoritate publică
+    # the printer's certificate is signed by Bambu, not by a public authority
     c = ssl.create_default_context()
     c.check_hostname = False
     c.verify_mode = ssl.CERT_NONE
@@ -42,16 +42,16 @@ def _ctx() -> ssl.SSLContext:
 
 # ---------------------------------------------------------------- MQTT
 
-class _Sesiune:
+class _Session:
     def __init__(self, b: dict):
         self.b = b
-        self.raport: dict = {}
-        self.primit = threading.Event()
-        self.conectat = threading.Event()
-        self.eroare: str | None = None
+        self.report: dict = {}
+        self.received = threading.Event()
+        self.connected = threading.Event()
+        self.error: str | None = None
         self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
                              client_id=f"print-mcp-{int(time.time())}", protocol=mqtt.MQTTv311)
-        self.c.username_pw_set("bblp", str(b["cod_acces"]))
+        self.c.username_pw_set("bblp", str(b["access_code"]))
         self.c.tls_set_context(_ctx())
         self.c.tls_insecure_set(True)
         self.c.on_connect = self._on_connect
@@ -60,10 +60,10 @@ class _Sesiune:
     def _on_connect(self, c, u, flags, rc, props=None):
         if rc == 0 or getattr(rc, "value", 1) == 0:
             c.subscribe(f"device/{self.b['serial']}/report")
-            self.conectat.set()
+            self.connected.set()
         else:
-            self.eroare = f"Conexiunea MQTT a fost refuzată ({rc}). Verifică codul de acces și LAN Mode."
-            self.conectat.set()
+            self.error = f"The MQTT connection was refused ({rc}). Check the access code and LAN Mode."
+            self.connected.set()
 
     def _on_message(self, c, u, msg):
         try:
@@ -71,118 +71,117 @@ class _Sesiune:
         except ValueError:
             return
         for k, v in d.items():
-            if isinstance(v, dict) and isinstance(self.raport.get(k), dict):
-                self.raport[k].update(v)
+            if isinstance(v, dict) and isinstance(self.report.get(k), dict):
+                self.report[k].update(v)
             else:
-                self.raport[k] = v
+                self.report[k] = v
         if "print" in d and ("gcode_state" in d["print"] or "mc_percent" in d["print"]):
-            self.primit.set()
+            self.received.set()
 
     def __enter__(self):
         try:
-            self.c.connect(self.b["ip"], int(self.b.get("port_mqtt", 8883)), keepalive=30)
+            self.c.connect(self.b["ip"], int(self.b.get("mqtt_port", 8883)), keepalive=30)
         except (OSError, socket.timeout) as e:
-            raise RuntimeError(f"Nu ajung la imprimantă pe {self.b['ip']}: {e}") from e
+            raise RuntimeError(f"Cannot reach the printer at {self.b['ip']}: {e}") from e
         self.c.loop_start()
-        if not self.conectat.wait(10):
-            raise RuntimeError("Imprimanta nu a răspuns la conectare în 10 s.")
-        if self.eroare:
-            raise RuntimeError(self.eroare)
+        if not self.connected.wait(10):
+            raise RuntimeError("The printer did not answer the connection within 10 s.")
+        if self.error:
+            raise RuntimeError(self.error)
         return self
 
     def __exit__(self, *a):
         self.c.loop_stop()
         self.c.disconnect()
 
-    def trimite(self, payload: dict):
+    def send(self, payload: dict):
         info = self.c.publish(f"device/{self.b['serial']}/request", json.dumps(payload), qos=1)
         info.wait_for_publish(5)
 
-    def cere_tot(self, timeout: float = 8.0) -> dict:
-        self.trimite({"pushing": {"sequence_id": "0", "command": "pushall"}})
-        self.primit.wait(timeout)
-        return self.raport
+    def request_all(self, timeout: float = 8.0) -> dict:
+        self.send({"pushing": {"sequence_id": "0", "command": "pushall"}})
+        self.received.wait(timeout)
+        return self.report
 
 
-def _rezuma(r: dict) -> dict:
+def _summarize(r: dict) -> dict:
     p = r.get("print", {}) or {}
-    chei = ["gcode_state", "mc_percent", "mc_remaining_time", "layer_num", "total_layer_num",
+    keys = ["gcode_state", "mc_percent", "mc_remaining_time", "layer_num", "total_layer_num",
             "subtask_name", "gcode_file", "print_error", "nozzle_temper", "nozzle_target_temper",
             "bed_temper", "bed_target_temper", "chamber_temper", "spd_lvl", "wifi_signal",
             "print_type", "sdcard", "stg_cur"]
-    o = {k: p[k] for k in chei if k in p}
+    o = {k: p[k] for k in keys if k in p}
     if "mc_remaining_time" in o:
-        o["minute_ramase"] = o.pop("mc_remaining_time")
+        o["minutes_left"] = o.pop("mc_remaining_time")
     if p.get("hms"):
-        o["alerte_hms"] = p["hms"]
+        o["hms_alerts"] = p["hms"]
     ams = (p.get("ams") or {}).get("ams") or []
-    tavi = []
+    trays = []
     for u in ams:
         for t in u.get("tray", []) or []:
             if t.get("tray_type"):
-                tavi.append({"ams": u.get("id"), "tava": t.get("id"), "tip": t.get("tray_type"),
-                             "culoare": t.get("tray_color"), "ramas_procent": t.get("remain"),
-                             "nume": t.get("tray_sub_brands") or t.get("tray_id_name")})
-    if tavi:
-        o["ams"] = tavi
+                trays.append({"ams": u.get("id"), "tray": t.get("id"), "type": t.get("tray_type"),
+                              "color": t.get("tray_color"), "remaining_percent": t.get("remain"),
+                              "name": t.get("tray_sub_brands") or t.get("tray_id_name")})
+    if trays:
+        o["ams"] = trays
     vt = p.get("vt_tray") or {}
     if vt.get("tray_type"):
-        o["bobina_externa"] = {"tip": vt.get("tray_type"), "culoare": vt.get("tray_color")}
+        o["external_spool"] = {"type": vt.get("tray_type"), "color": vt.get("tray_color")}
     dev = p.get("device") or r.get("device")
     if isinstance(dev, dict) and dev.get("extruder"):
-        o["extrudere"] = dev["extruder"]
+        o["extruders"] = dev["extruder"]
     return o
 
 
-def stare(cfg: dict, brut: bool = False) -> dict:
-    b = verifica_config(cfg)
-    with _Sesiune(b) as s:
-        r = s.cere_tot()
+def status(cfg: dict, raw: bool = False) -> dict:
+    b = check_config(cfg)
+    with _Session(b) as s:
+        r = s.request_all()
     if not r:
-        raise RuntimeError("Conectat, dar imprimanta nu a trimis starea în 8 s.")
-    return r if brut else _rezuma(r)
+        raise RuntimeError("Connected, but the printer sent no status within 8 s.")
+    return r if raw else _summarize(r)
 
 
-def comanda(cfg: dict, actiune: str) -> dict:
-    cmd = {"pauza": "pause", "reia": "resume", "stop": "stop"}.get(actiune)
-    if not cmd:
-        raise ValueError("Acțiunea trebuie să fie: pauza, reia sau stop.")
-    b = verifica_config(cfg)
-    with _Sesiune(b) as s:
-        s.trimite({"print": {"sequence_id": "0", "command": cmd, "param": ""}})
+def command(cfg: dict, action: str) -> dict:
+    if action not in ("pause", "resume", "stop"):
+        raise ValueError("The action must be: pause, resume or stop.")
+    b = check_config(cfg)
+    with _Session(b) as s:
+        s.send({"print": {"sequence_id": "0", "command": action, "param": ""}})
         time.sleep(2)
-        r = s.cere_tot(5)
-    return {"trimis": cmd, "stare_dupa": _rezuma(r)}
+        r = s.request_all(5)
+    return {"sent": action, "status_after": _summarize(r)}
 
 
-def porneste(cfg: dict, fisier: str, *, placa: int = 1, foloseste_ams: bool = True,
-             mapare_ams: list[int] | None = None, nivelare: bool = True,
-             timelapse: bool = False, tip_placa: str = "auto") -> dict:
-    b = verifica_config(cfg)
-    prefix = b.get("prefix_url", "file:///sdcard/")
-    nume = Path(fisier).name
+def start(cfg: dict, file: str, *, plate: int = 1, use_ams: bool = True,
+          ams_mapping: list[int] | None = None, bed_leveling: bool = True,
+          timelapse: bool = False, bed_type: str = "auto") -> dict:
+    b = check_config(cfg)
+    prefix = b.get("url_prefix", "file:///sdcard/")
+    name = Path(file).name
     payload = {"print": {
         "sequence_id": "0", "command": "project_file",
-        "param": f"Metadata/plate_{int(placa)}.gcode",
+        "param": f"Metadata/plate_{int(plate)}.gcode",
         "project_id": "0", "profile_id": "0", "task_id": "0", "subtask_id": "0",
-        "subtask_name": nume.replace(".gcode.3mf", "").replace(".3mf", ""),
-        "file": nume, "url": prefix + nume, "md5": "",
-        "timelapse": bool(timelapse), "bed_type": tip_placa, "bed_levelling": bool(nivelare),
-        "bed_leveling": bool(nivelare), "flow_cali": False, "vibration_cali": False,
-        "layer_inspect": False, "use_ams": bool(foloseste_ams),
-        "ams_mapping": list(mapare_ams) if mapare_ams else ([0] if foloseste_ams else []),
+        "subtask_name": name.replace(".gcode.3mf", "").replace(".3mf", ""),
+        "file": name, "url": prefix + name, "md5": "",
+        "timelapse": bool(timelapse), "bed_type": bed_type, "bed_levelling": bool(bed_leveling),
+        "bed_leveling": bool(bed_leveling), "flow_cali": False, "vibration_cali": False,
+        "layer_inspect": False, "use_ams": bool(use_ams),
+        "ams_mapping": list(ams_mapping) if ams_mapping else ([0] if use_ams else []),
     }}
-    with _Sesiune(b) as s:
-        s.trimite(payload)
+    with _Session(b) as s:
+        s.send(payload)
         time.sleep(4)
-        r = s.cere_tot(6)
-    return {"trimis": payload["print"], "stare_dupa": _rezuma(r)}
+        r = s.request_all(6)
+    return {"sent": payload["print"], "status_after": _summarize(r)}
 
 
 # ---------------------------------------------------------------- FTPS
 
-class _FTPSImplicit(ftplib.FTP_TLS):
-    """FTPS implicit; imprimanta cere reutilizarea sesiunii TLS pe canalul de date."""
+class _ImplicitFTPS(ftplib.FTP_TLS):
+    """Implicit FTPS; the printer requires the TLS session to be reused on the data channel."""
 
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
@@ -205,38 +204,39 @@ class _FTPSImplicit(ftplib.FTP_TLS):
         return conn, size
 
 
-def _ftp(b: dict) -> _FTPSImplicit:
-    f = _FTPSImplicit(context=_ctx(), timeout=30)
-    f.connect(b["ip"], int(b.get("port_ftp", 990)))
-    f.login("bblp", str(b["cod_acces"]))
+def _ftp(b: dict) -> _ImplicitFTPS:
+    f = _ImplicitFTPS(context=_ctx(), timeout=30)
+    f.connect(b["ip"], int(b.get("ftp_port", 990)))
+    f.login("bblp", str(b["access_code"]))
     f.prot_p()
     return f
 
 
-def trimite_fisier(cfg: dict, cale: str | Path) -> dict:
-    b = verifica_config(cfg)
-    cale = Path(cale)
-    if not cale.exists():
-        raise FileNotFoundError(cale)
+def upload(cfg: dict, path: str | Path) -> dict:
+    b = check_config(cfg)
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(path)
     f = _ftp(b)
     try:
-        dest = b.get("folder_ftp", "/").rstrip("/") + "/" + cale.name
-        with cale.open("rb") as fh:
+        dest = b.get("ftp_folder", "/").rstrip("/") + "/" + path.name
+        with path.open("rb") as fh:
             f.storbinary(f"STOR {dest}", fh)
-        lista = f.nlst(b.get("folder_ftp", "/"))
+        listing = f.nlst(b.get("ftp_folder", "/"))
     finally:
         try:
             f.quit()
         except Exception:
             f.close()
-    return {"urcat": dest, "octeti": cale.stat().st_size, "gasit_pe_imprimanta": any(cale.name in x for x in lista)}
+    return {"uploaded": dest, "bytes": path.stat().st_size,
+            "found_on_printer": any(path.name in x for x in listing)}
 
 
-def listeaza_fisiere(cfg: dict) -> list[str]:
-    b = verifica_config(cfg)
+def list_files(cfg: dict) -> list[str]:
+    b = check_config(cfg)
     f = _ftp(b)
     try:
-        return f.nlst(b.get("folder_ftp", "/"))
+        return f.nlst(b.get("ftp_folder", "/"))
     finally:
         try:
             f.quit()

@@ -3,46 +3,46 @@
   let TOOLS, BARS, L;
   if (RO) {
     TOOLS = [
-      ["verifica_model", "Unități, model închis, normale, corpuri separate, dacă încape, grosimea pereților."],
-      ["orienteaza", "Orientările cu cele mai puține suporturi, STL-uri rotite, imagine; opțional feliate."],
-      ["taie_model", "Taie cu un plan și închide tăieturile: două STL-uri."],
-      ["profile_orca", "Numele exacte ale profilurilor Bambu (imprimantă, proces, filament)."],
-      ["feliaza", "Feliere pentru H2D în OrcaSlicer: .gcode.3mf, timp, straturi, grame."],
-      ["compara_setari", "Același model cu mai multe seturi de setări, pus alături."],
-      ["deschide_in_orca", "Proiect nefeliat cu exact aceleași setări, deschis în fereastra OrcaSlicer."],
-      ["stickuri_usb", "Stickurile conectate, sistemul de fișiere, spațiul liber."],
-      ["copiaza_pe_stick", "Copiere verificată (SHA-256) pe stick; opțional îl scoate."],
-      ["scoate_stick", "Scoatere în siguranță din Windows."],
-      ["imprimanta_stare", "Starea H2D: progres, timp rămas, temperaturi, erori, AMS."],
-      ["imprimanta_fisiere", "Fișierele de pe stocarea imprimantei (prin FTPS)."],
-      ["imprimanta_trimite_fisier", "Urcă .gcode.3mf-ul pe imprimantă, fără să pornească."],
-      ["imprimanta_porneste", "Pornește printarea; numai după confirmarea ta."],
-      ["imprimanta_comanda", "Pauză, reluare sau oprire; numai după confirmarea ta."]
+      ["check_model", "Unități, model închis, normale, corpuri separate, dacă încape, grosimea pereților."],
+      ["orient", "Orientările cu cele mai puține suporturi, STL-uri rotite, imagine; opțional feliate."],
+      ["cut_model", "Taie cu un plan și închide tăieturile: două STL-uri."],
+      ["orca_profiles", "Numele exacte ale profilurilor Bambu (imprimantă, proces, filament)."],
+      ["slice", "Feliere pentru H2D în OrcaSlicer: .gcode.3mf, timp, straturi, grame."],
+      ["compare_settings", "Același model cu mai multe seturi de setări, pus alături."],
+      ["open_in_orca", "Proiect nefeliat cu exact aceleași setări, deschis în fereastra OrcaSlicer."],
+      ["usb_drives", "Stickurile conectate, sistemul de fișiere, spațiul liber."],
+      ["copy_to_usb", "Copiere verificată (SHA-256) pe stick; opțional îl scoate."],
+      ["eject_usb", "Scoatere în siguranță din Windows."],
+      ["printer_status", "Starea H2D: progres, timp rămas, temperaturi, erori, AMS."],
+      ["printer_files", "Fișierele de pe stocarea imprimantei (prin FTPS)."],
+      ["printer_upload", "Urcă .gcode.3mf-ul pe imprimantă, fără să pornească."],
+      ["printer_start", "Pornește printarea; numai după confirmarea ta."],
+      ["printer_command", "Pauză, reluare sau oprire; numai după confirmarea ta."]
     ];
-    BARS = [["Varianta 1", 50.4, "50 min · 26,6 g"], ["Varianta 2", 59.4, "59 min · 28,0 g"],
-                  ["Varianta 3", 63.9, "1 h 04 · 29,9 g"], ["OrcaSlicer auto", 81.1, "1 h 21 · 35,8 g"]];
+    BARS = [["Varianta 1", 55.3, "55 min · 26,5 g"], ["Varianta 2", 64.2, "1 h 04 · 27,9 g"],
+                  ["Varianta 3", 68.8, "1 h 09 · 29,8 g"], ["OrcaSlicer auto", 85.9, "1 h 26 · 35,7 g"]];
     L = { toLight: "Treci la tema luminoasă", toDark: "Treci la tema întunecată", light: "Temă luminoasă", dark: "Temă întunecată",
                 none: q => "Nimic pentru „" + q + "”.", one: " rezultat", many: " rezultate" };
   } else {
     TOOLS = [
-      ["verifica_model", "Units, closed mesh, normals, separate bodies, whether it fits, wall thickness."],
-      ["orienteaza", "The orientations with the least support, rotated STLs, a picture; optionally sliced."],
-      ["taie_model", "Cuts with a plane and closes the cuts: two STLs."],
-      ["profile_orca", "The exact names of the Bambu profiles (printer, process, filament)."],
-      ["feliaza", "Slicing for the H2D in OrcaSlicer: .gcode.3mf, time, layers, grams."],
-      ["compara_setari", "The same model with several sets of settings, side by side."],
-      ["deschide_in_orca", "An unsliced project with exactly the same settings, opened in the OrcaSlicer window."],
-      ["stickuri_usb", "The connected sticks, their file system, free space."],
-      ["copiaza_pe_stick", "Verified copy (SHA-256) to the stick; optionally ejects it."],
-      ["scoate_stick", "Safe removal from Windows."],
-      ["imprimanta_stare", "H2D status: progress, time left, temperatures, errors, AMS."],
-      ["imprimanta_fisiere", "The files on the printer's storage (over FTPS)."],
-      ["imprimanta_trimite_fisier", "Uploads the .gcode.3mf to the printer without starting it."],
-      ["imprimanta_porneste", "Starts the print; only after your confirmation."],
-      ["imprimanta_comanda", "Pause, resume or stop; only after your confirmation."]
+      ["check_model", "Units, closed mesh, normals, separate bodies, whether it fits, wall thickness."],
+      ["orient", "The orientations with the least support, rotated STLs, a picture; optionally sliced."],
+      ["cut_model", "Cuts with a plane and closes the cuts: two STLs."],
+      ["orca_profiles", "The exact names of the Bambu profiles (printer, process, filament)."],
+      ["slice", "Slicing for the H2D in OrcaSlicer: .gcode.3mf, time, layers, grams."],
+      ["compare_settings", "The same model with several sets of settings, side by side."],
+      ["open_in_orca", "An unsliced project with exactly the same settings, opened in the OrcaSlicer window."],
+      ["usb_drives", "The connected sticks, their file system, free space."],
+      ["copy_to_usb", "Verified copy (SHA-256) to the stick; optionally ejects it."],
+      ["eject_usb", "Safe removal from Windows."],
+      ["printer_status", "H2D status: progress, time left, temperatures, errors, AMS."],
+      ["printer_files", "The files on the printer's storage (over FTPS)."],
+      ["printer_upload", "Uploads the .gcode.3mf to the printer without starting it."],
+      ["printer_start", "Starts the print; only after your confirmation."],
+      ["printer_command", "Pause, resume or stop; only after your confirmation."]
     ];
-    BARS = [["Option 1", 50.4, "50 min · 26.6 g"], ["Option 2", 59.4, "59 min · 28.0 g"],
-                  ["Option 3", 63.9, "1 h 04 · 29.9 g"], ["OrcaSlicer auto", 81.1, "1 h 21 · 35.8 g"]];
+    BARS = [["Option 1", 55.3, "55 min · 26.5 g"], ["Option 2", 64.2, "1 h 04 · 27.9 g"],
+                  ["Option 3", 68.8, "1 h 09 · 29.8 g"], ["OrcaSlicer auto", 85.9, "1 h 26 · 35.7 g"]];
     L = { toLight: "Switch to the light theme", toDark: "Switch to the dark theme", light: "Light theme", dark: "Dark theme",
                 none: q => "Nothing for “" + q + "”.", one: " result", many: " results" };
   }

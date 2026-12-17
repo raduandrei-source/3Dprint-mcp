@@ -1,8 +1,8 @@
-"""Felierea cu OrcaSlicer din linia de comandă și citirea rezultatelor.
+"""Slicing with the OrcaSlicer command line, reading the results, and OrcaSlicer projects.
 
-OrcaSlicer 2.5 ține profilurile de sistem în pachete .opc (format binar propriu).
-Linia de comandă primește un fișier JSON care numește profilul de sistem
-("from": "system") și aplică peste el cheile pe care le adăugăm noi.
+OrcaSlicer 2.5 keeps its system profiles in .opc bundles (its own binary format).
+The command line takes a JSON file that names a system profile ("from": "system")
+and applies the keys we add on top of it.
 """
 from __future__ import annotations
 
@@ -12,17 +12,16 @@ import subprocess
 import tempfile
 import time
 import zipfile
-from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
-from .profile import Profile, incarca as incarca_profile
+from .profiles import Profiles, load as load_profiles
 
-ORCA_IMPLICIT = Path(r"C:\Program Files\OrcaSlicer\orca-slicer.exe")
+DEFAULT_ORCA = Path(r"C:\Program Files\OrcaSlicer\orca-slicer.exe")
 
-# g/cm³ – OrcaSlicer din linia de comandă lasă densitatea 0, deci gramele le calculăm noi
-DENSITATI = {
+# g/cm³ – OrcaSlicer on the command line leaves the density at 0, so we work out the grams ourselves
+DENSITIES = {
     "PLA": 1.24, "PLA-CF": 1.22, "PETG": 1.27, "PETG-CF": 1.25, "PET-CF": 1.29,
     "ABS": 1.04, "ABS-GF": 1.08, "ASA": 1.07, "ASA-CF": 1.10, "TPU": 1.21,
     "PC": 1.20, "PA": 1.14, "PA-CF": 1.16, "PAHT-CF": 1.16, "PVA": 1.23,
@@ -30,21 +29,21 @@ DENSITATI = {
 }
 
 
-def exe(cale: str | None = None) -> Path:
-    p = Path(cale) if cale else ORCA_IMPLICIT
+def exe(path: str | None = None) -> Path:
+    p = Path(path) if path else DEFAULT_ORCA
     if not p.exists():
-        raise FileNotFoundError(f"Nu găsesc OrcaSlicer la {p}")
+        raise FileNotFoundError(f"OrcaSlicer not found at {p}")
     return p
 
 
-PROFILE_IMPLICIT = Path(__file__).resolve().parent.parent / "profile" / "_sursa" / "resources" / "profiles" / "BBL"
+DEFAULT_PROFILES = Path(__file__).resolve().parent.parent / "profiles" / "_source" / "resources" / "profiles" / "BBL"
 
 
-def profile(radacina: str | Path | None = None) -> Profile:
-    return incarca_profile(str(radacina or PROFILE_IMPLICIT))
+def profiles(root: str | Path | None = None) -> Profiles:
+    return load_profiles(str(root or DEFAULT_PROFILES))
 
 
-def _valoare(v):
+def _value(v):
     if isinstance(v, bool):
         return "1" if v else "0"
     if isinstance(v, (int, float)):
@@ -52,28 +51,28 @@ def _valoare(v):
     return v
 
 
-def _json_preset(P: Profile, tip: str, nume: str, setari: dict | None) -> dict:
-    d = P.complet(tip, nume)
-    for k, v in (setari or {}).items():
-        vechi = d.get(k)
-        v = _valoare(v)
-        # cheile pe extruder sunt liste: o valoare simplă se pune pe toate pozițiile
-        if isinstance(vechi, list) and not isinstance(v, list):
-            v = [v] * len(vechi)
+def _json_preset(P: Profiles, kind: str, name: str, settings: dict | None) -> dict:
+    d = P.complete(kind, name)
+    for k, v in (settings or {}).items():
+        old = d.get(k)
+        v = _value(v)
+        # per-extruder keys are lists: a single value goes on every position
+        if isinstance(old, list) and not isinstance(v, list):
+            v = [v] * len(old)
         d[k] = v
     return d
 
 
-def citeste_gcode(text: str) -> dict:
-    """Citește antetul și configurația de la finalul G-code-ului Bambu/Orca."""
+def read_gcode(text: str) -> dict:
+    """Reads the header and the configuration block at the end of a Bambu/Orca G-code."""
     r: dict = {}
     m = re.search(r"total estimated time: ([^\n;]+)", text)
     if m:
-        r["timp_estimat"] = m.group(1).strip()
-        r["timp_secunde"] = _secunde(r["timp_estimat"])
+        r["estimated_time"] = m.group(1).strip()
+        r["time_seconds"] = _seconds(r["estimated_time"])
     m = re.search(r"; total layer number: (\d+)", text)
     if m:
-        r["straturi"] = int(m.group(1))
+        r["layers"] = int(m.group(1))
     m = re.search(r"; filament used \[mm\] = ([\d., ]+)", text)
     if m:
         r["filament_mm"] = [float(x) for x in m.group(1).replace(" ", "").split(",") if x]
@@ -81,7 +80,8 @@ def citeste_gcode(text: str) -> dict:
     if m:
         r["filament_cm3"] = [float(x) for x in m.group(1).replace(" ", "").split(",") if x]
     cfg = {}
-    for k in ("printer_settings_id", "print_settings_id", "filament_settings_id", "layer_height", "wall_loops", "sparse_infill_density", "sparse_infill_pattern",
+    for k in ("printer_settings_id", "print_settings_id", "filament_settings_id", "layer_height", "wall_loops",
+              "sparse_infill_density", "sparse_infill_pattern",
               "enable_support", "support_type", "support_threshold_angle", "outer_wall_speed",
               "inner_wall_speed", "sparse_infill_speed", "filament_type", "nozzle_diameter",
               "ironing_type", "seam_position", "wall_generator", "top_shell_layers",
@@ -91,8 +91,8 @@ def citeste_gcode(text: str) -> dict:
         m = re.search(rf"^; {k} = (.*)$", text, re.M)
         if m:
             cfg[k] = m.group(1).strip()
-    r["setari"] = cfg
-    tipuri = [t.strip() for t in re.split(r"[;,]", cfg.get("filament_type", "")) if t.strip()]
+    r["settings"] = cfg
+    types = [t.strip() for t in re.split(r"[;,]", cfg.get("filament_type", "")) if t.strip()]
     dens = []
     for x in re.split(r"[;,]", cfg.get("filament_density", "")):
         try:
@@ -100,43 +100,43 @@ def citeste_gcode(text: str) -> dict:
         except ValueError:
             pass
     if "filament_cm3" in r:
-        grame = []
+        grams = []
         for i, v in enumerate(r["filament_cm3"]):
-            t = tipuri[i] if i < len(tipuri) else (tipuri[0] if tipuri else "PLA")
-            ro = dens[i] if i < len(dens) and dens[i] > 0 else DENSITATI.get(t.upper(), 1.24)
-            grame.append(round(v * ro, 1))
-        r["filament_grame"] = grame
-        r["filament_grame_total"] = round(sum(grame), 1)
+            t = types[i] if i < len(types) else (types[0] if types else "PLA")
+            rho = dens[i] if i < len(dens) and dens[i] > 0 else DENSITIES.get(t.upper(), 1.24)
+            grams.append(round(v * rho, 1))
+        r["filament_grams"] = grams
+        r["filament_grams_total"] = round(sum(grams), 1)
     return r
 
 
-def _secunde(s: str) -> int:
-    tot = 0
+def _seconds(s: str) -> int:
+    total = 0
     for n, u in re.findall(r"(\d+)\s*([dhms])", s):
-        tot += int(n) * {"d": 86400, "h": 3600, "m": 60, "s": 1}[u]
-    return tot
+        total += int(n) * {"d": 86400, "h": 3600, "m": 60, "s": 1}[u]
+    return total
 
 
-def citeste_3mf(cale: Path) -> dict:
-    r: dict = {"fisier": str(cale)}
-    with zipfile.ZipFile(cale) as z:
-        nume = z.namelist()
-        placi = sorted(n for n in nume if re.fullmatch(r"Metadata/plate_\d+\.gcode", n))
-        r["placi"] = []
-        for p in placi:
-            info = citeste_gcode(z.read(p).decode("utf-8", "replace"))
-            info["placa"] = int(re.search(r"(\d+)", p.split("/")[-1]).group(1))
-            r["placi"].append(info)
-        if "Metadata/slice_info.config" in nume:
+def read_3mf(path: Path) -> dict:
+    r: dict = {"file": str(path)}
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+        plates = sorted(n for n in names if re.fullmatch(r"Metadata/plate_\d+\.gcode", n))
+        r["plates"] = []
+        for p in plates:
+            info = read_gcode(z.read(p).decode("utf-8", "replace"))
+            info["plate"] = int(re.search(r"(\d+)", p.split("/")[-1]).group(1))
+            r["plates"].append(info)
+        if "Metadata/slice_info.config" in names:
             si = z.read("Metadata/slice_info.config").decode("utf-8", "replace")
-            r["in_afara_placii"] = 'key="outside" value="true"' in si
-            r["suport_folosit"] = 'key="support_used" value="true"' in si
-        r["rotatii"] = _rotatii(z)
+            r["outside_plate"] = 'key="outside" value="true"' in si
+            r["support_used"] = 'key="support_used" value="true"' in si
+        r["rotations"] = _rotations(z)
     return r
 
 
-def _rotatii(z: zipfile.ZipFile) -> list[list[list[float]]]:
-    """Rotațiile (3x3, vectori coloană) aplicate de OrcaSlicer obiectelor."""
+def _rotations(z: zipfile.ZipFile) -> list[list[list[float]]]:
+    """The rotations (3x3, column vectors) OrcaSlicer applied to the objects."""
     try:
         t = z.read("3D/3dmodel.model").decode("utf-8", "replace")
     except KeyError:
@@ -145,129 +145,129 @@ def _rotatii(z: zipfile.ZipFile) -> list[list[list[float]]]:
     for m in re.finditer(r'<component [^>]*transform="([^"]+)"', t):
         v = [float(x) for x in m.group(1).split()]
         if len(v) == 12:
-            M = np.array(v[:9]).reshape(3, 3).T   # 3MF: vector-linie înmulțit la dreapta
+            M = np.array(v[:9]).reshape(3, 3).T   # 3MF: row vector multiplied on the right
             out.append(M.tolist())
     return out
 
 
-def _ruleaza(modele, *, imprimanta: str, proces: str, filamente: list[str], setari_proces, setari_imprimanta,
-             setari_filament, orienteaza: bool, aranjeaza: bool, feliaza: bool, folder: Path, out3mf: str,
-             orca_cale, placa, profile_cale, timeout: int) -> tuple[Path, float, float, dict]:
-    """Rulează linia de comandă OrcaSlicer și scrie folder/out3mf. Întoarce și cheile schimbate
-    față de profilurile de sistem, pe tip de profil."""
-    orca = exe(orca_cale)
-    P = profile(profile_cale)
+def _run(models, *, printer: str, process: str, filaments: list[str], process_settings, printer_settings,
+         filament_settings, orient: bool, arrange: bool, slice_: bool, folder: Path, out3mf: str,
+         orca_path, plate, profiles_path, timeout: int) -> tuple[Path, float, float, dict]:
+    """Runs the OrcaSlicer command line and writes folder/out3mf. Also returns the keys changed
+    from the system profiles, by profile kind."""
+    orca = exe(orca_path)
+    P = profiles(profiles_path)
     folder.mkdir(parents=True, exist_ok=True)
-    sp = dict(setari_proces or {})
-    if placa and "curr_bed_type" not in sp:
-        sp["curr_bed_type"] = placa
-    schimbate = {"process": _diferite(P, "process", proces, sp),
-                 "machine": _diferite(P, "machine", imprimanta, setari_imprimanta),
-                 "filament": [_diferite(P, "filament", f, setari_filament) for f in filamente]}
+    sp = dict(process_settings or {})
+    if plate and "curr_bed_type" not in sp:
+        sp["curr_bed_type"] = plate
+    changed = {"process": _changed_keys(P, "process", process, sp),
+               "machine": _changed_keys(P, "machine", printer, printer_settings),
+               "filament": [_changed_keys(P, "filament", f, filament_settings) for f in filaments]}
     with tempfile.TemporaryDirectory(prefix="orca_mcp_") as tmp:
         tmp = Path(tmp)
-        fm = tmp / "imprimanta.json"
-        fp = tmp / "proces.json"
-        fm.write_text(json.dumps(_json_preset(P, "machine", imprimanta, setari_imprimanta)), encoding="utf-8")
-        fp.write_text(json.dumps(_json_preset(P, "process", proces, sp)), encoding="utf-8")
+        fm = tmp / "printer.json"
+        fp = tmp / "process.json"
+        fm.write_text(json.dumps(_json_preset(P, "machine", printer, printer_settings)), encoding="utf-8")
+        fp.write_text(json.dumps(_json_preset(P, "process", process, sp)), encoding="utf-8")
         ff = []
-        for i, f in enumerate(filamente):
+        for i, f in enumerate(filaments):
             c = tmp / f"filament_{i + 1}.json"
-            c.write_text(json.dumps(_json_preset(P, "filament", f, setari_filament)), encoding="utf-8")
+            c.write_text(json.dumps(_json_preset(P, "filament", f, filament_settings)), encoding="utf-8")
             ff.append(str(c))
         args = [str(orca), "--load-settings", f"{fm};{fp}", "--load-filaments", ";".join(ff)]
-        if orienteaza:
+        if orient:
             args += ["--orient", "1"]
-        if aranjeaza:
+        if arrange:
             args += ["--arrange", "1"]
-        if feliaza:
+        if slice_:
             args += ["--slice", "0"]
         args += ["--outputdir", str(folder), "--export-3mf", out3mf]
-        args += [str(Path(m)) for m in modele]
+        args += [str(Path(m)) for m in models]
         t0 = time.time()
         p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
                            timeout=timeout, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        durata = round(time.time() - t0, 1)
-    rez = folder / out3mf
-    if p.returncode != 0 or not rez.exists() or rez.stat().st_mtime < t0 - 1:
-        mesaj = (p.stderr or p.stdout or "").strip().splitlines()[-6:]
-        raise RuntimeError(f"OrcaSlicer a ieșit cu codul {p.returncode}: " + " | ".join(mesaj))
-    return rez, t0, durata, schimbate
+        duration = round(time.time() - t0, 1)
+    out = folder / out3mf
+    if p.returncode != 0 or not out.exists() or out.stat().st_mtime < t0 - 1:
+        msg = (p.stderr or p.stdout or "").strip().splitlines()[-6:]
+        raise RuntimeError(f"OrcaSlicer exited with code {p.returncode}: " + " | ".join(msg))
+    return out, t0, duration, changed
 
 
-def _diferite(P: Profile, tip: str, nume: str, setari: dict | None) -> list[str]:
-    """Cheile din „setari” care schimbă valoarea profilului de sistem."""
-    baza = P.complet(tip, nume)
-    noua = _json_preset(P, tip, nume, setari)
-    return sorted(k for k in (setari or {}) if baza.get(k) != noua.get(k))
+def _changed_keys(P: Profiles, kind: str, name: str, settings: dict | None) -> list[str]:
+    """The keys in “settings” that change the system profile's value."""
+    base = P.complete(kind, name)
+    new = _json_preset(P, kind, name, settings)
+    return sorted(k for k in (settings or {}) if base.get(k) != new.get(k))
 
 
-def _leaga_de_sistem(cale: Path, proces: str, filamente: list[str], imprimanta: str, schimbate: dict) -> None:
-    """Scrie în proiect profilurile de sistem din care vin setările și cheile schimbate, ca
-    OrcaSlicer să deschidă proiectul pe profilurile Bambu, cu modificările marcate (nu ca profile noi)."""
-    with zipfile.ZipFile(cale) as z:
-        intrari = [(i, z.read(i.filename)) for i in z.infolist()]
-    nou = []
-    for info, date in intrari:
+def _link_to_system(path: Path, process: str, filaments: list[str], printer: str, changed: dict) -> None:
+    """Writes into the project the system profiles its settings come from and the changed keys, so
+    OrcaSlicer opens the project on the Bambu profiles with the changes marked (not as new presets)."""
+    with zipfile.ZipFile(path) as z:
+        entries = [(i, z.read(i.filename)) for i in z.infolist()]
+    new = []
+    for info, data in entries:
         if info.filename == "Metadata/project_settings.config":
-            d = json.loads(date.decode("utf-8"))
-            d["inherits_group"] = [proces, *filamente, imprimanta]
-            d["different_settings_to_system"] = [";".join(schimbate["process"]),
-                                                 *[";".join(x) for x in schimbate["filament"]],
-                                                 ";".join(schimbate["machine"])]
-            date = json.dumps(d, ensure_ascii=False, indent=4).encode("utf-8")
-        nou.append((info, date))
-    tmp = cale.with_suffix(".tmp")
+            d = json.loads(data.decode("utf-8"))
+            d["inherits_group"] = [process, *filaments, printer]
+            d["different_settings_to_system"] = [";".join(changed["process"]),
+                                                 *[";".join(x) for x in changed["filament"]],
+                                                 ";".join(changed["machine"])]
+            data = json.dumps(d, ensure_ascii=False, indent=4).encode("utf-8")
+        new.append((info, data))
+    tmp = path.with_suffix(".tmp")
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
-        for info, date in nou:
-            z.writestr(info, date)
-    tmp.replace(cale)
+        for info, data in new:
+            z.writestr(info, data)
+    tmp.replace(path)
 
 
-def proiect(modele: list[str | Path], *, imprimanta: str, proces: str, filamente: list[str],
-            setari_proces: dict | None = None, setari_imprimanta: dict | None = None,
-            setari_filament: dict | None = None, orienteaza: bool = False, aranjeaza: bool = True,
-            folder: Path, nume: str = "proiect", orca_cale: str | None = None,
-            placa: str | None = None, profile_cale: str | None = None, timeout: int = 300) -> dict:
-    """Proiect OrcaSlicer nefeliat (.3mf): modelele așezate pe placă și toate setările, de deschis în
-    fereastra OrcaSlicer."""
-    rez, _, durata, schimbate = _ruleaza(
-        modele, imprimanta=imprimanta, proces=proces, filamente=filamente, setari_proces=setari_proces,
-        setari_imprimanta=setari_imprimanta, setari_filament=setari_filament, orienteaza=orienteaza,
-        aranjeaza=aranjeaza, feliaza=False, folder=folder, out3mf=f"{nume}.3mf", orca_cale=orca_cale,
-        placa=placa, profile_cale=profile_cale, timeout=timeout)
-    _leaga_de_sistem(rez, proces, filamente, imprimanta, schimbate)
-    return {"fisier": str(rez), "durata_s": durata,
-            "profiluri": {"imprimanta": imprimanta, "proces": proces, "filamente": filamente},
-            "setari_schimbate": schimbate}
+def project(models: list[str | Path], *, printer: str, process: str, filaments: list[str],
+            process_settings: dict | None = None, printer_settings: dict | None = None,
+            filament_settings: dict | None = None, orient: bool = False, arrange: bool = True,
+            folder: Path, name: str = "project", orca_path: str | None = None,
+            plate: str | None = None, profiles_path: str | None = None, timeout: int = 300) -> dict:
+    """An unsliced OrcaSlicer project (.3mf): the models placed on the plate and all the settings,
+    to open in the OrcaSlicer window."""
+    out, _, duration, changed = _run(
+        models, printer=printer, process=process, filaments=filaments, process_settings=process_settings,
+        printer_settings=printer_settings, filament_settings=filament_settings, orient=orient,
+        arrange=arrange, slice_=False, folder=folder, out3mf=f"{name}.3mf", orca_path=orca_path,
+        plate=plate, profiles_path=profiles_path, timeout=timeout)
+    _link_to_system(out, process, filaments, printer, changed)
+    return {"file": str(out), "duration_s": duration,
+            "profiles": {"printer": printer, "process": process, "filaments": filaments},
+            "changed_settings": changed}
 
 
-def deschide(cale: str | Path, orca_cale: str | None = None) -> None:
-    """Deschide un fișier în fereastra OrcaSlicer, fără să aștepte închiderea ei."""
+def launch(path: str | Path, orca_path: str | None = None) -> None:
+    """Opens a file in the OrcaSlicer window without waiting for it to close."""
     fl = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    subprocess.Popen([str(exe(orca_cale)), str(cale)], creationflags=fl, close_fds=True,
+    subprocess.Popen([str(exe(orca_path)), str(path)], creationflags=fl, close_fds=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def feliaza(modele: list[str | Path], *, imprimanta: str, proces: str, filamente: list[str],
-            setari_proces: dict | None = None, setari_imprimanta: dict | None = None,
-            setari_filament: dict | None = None, orienteaza: bool = False, aranjeaza: bool = True,
-            folder: Path, nume: str = "rezultat", orca_cale: str | None = None,
-            placa: str | None = None, profile_cale: str | None = None,
-            timeout: int = 900) -> dict:
-    rez, t0, durata, _ = _ruleaza(
-        modele, imprimanta=imprimanta, proces=proces, filamente=filamente, setari_proces=setari_proces,
-        setari_imprimanta=setari_imprimanta, setari_filament=setari_filament, orienteaza=orienteaza,
-        aranjeaza=aranjeaza, feliaza=True, folder=folder, out3mf=f"{nume}.gcode.3mf", orca_cale=orca_cale,
-        placa=placa, profile_cale=profile_cale, timeout=timeout)
-    # OrcaSlicer scrie și plate_N.gcode separat în folder: nu ne trebuie, e în 3mf
+def slice_models(models: list[str | Path], *, printer: str, process: str, filaments: list[str],
+                 process_settings: dict | None = None, printer_settings: dict | None = None,
+                 filament_settings: dict | None = None, orient: bool = False, arrange: bool = True,
+                 folder: Path, name: str = "result", orca_path: str | None = None,
+                 plate: str | None = None, profiles_path: str | None = None,
+                 timeout: int = 900) -> dict:
+    out, t0, duration, _ = _run(
+        models, printer=printer, process=process, filaments=filaments, process_settings=process_settings,
+        printer_settings=printer_settings, filament_settings=filament_settings, orient=orient,
+        arrange=arrange, slice_=True, folder=folder, out3mf=f"{name}.gcode.3mf", orca_path=orca_path,
+        plate=plate, profiles_path=profiles_path, timeout=timeout)
+    # OrcaSlicer also writes plate_N.gcode on its own in the folder: not needed, it is in the 3mf
     for g in folder.glob("plate_*.gcode"):
         try:
             if g.stat().st_mtime >= t0 - 1:
                 g.unlink()
         except OSError:
             pass
-    r = citeste_3mf(rez)
-    r["durata_feliere_s"] = durata
-    r["profiluri"] = {"imprimanta": imprimanta, "proces": proces, "filamente": filamente}
+    r = read_3mf(out)
+    r["slicing_duration_s"] = duration
+    r["profiles"] = {"printer": printer, "process": process, "filaments": filaments}
     return r

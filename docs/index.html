@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3Dprint mcp · guide</title>
 <meta name="claude:search" content="User guide for 3Dprint mcp, an MCP that lets Claude prepare parts for 3D printing on the Bambu Lab H2D and Zortrax M300: checking, orientation for minimal support, slicing in OrcaSlicer, USB stick and the printer on the network. A documentation page with a sidebar, search and a light or dark theme, with the step-by-step workflow.">
-<script src="tema.js"></script>
+<script src="theme.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="ghid.css">
+<link rel="stylesheet" href="guide.css">
 </head>
 <body id="top">
 <header class="mbar">
@@ -26,7 +26,7 @@
 <aside class="side" id="side" aria-label="Guide contents">
   <div class="side-in">
     <a class="brand nm" href="#top"><b>3D</b>print mcp</a>
-    <p class="ver">Guide · version 0.1.0</p>
+    <p class="ver">Guide · version 0.2.0</p>
     <p class="lang"><a href="index.html" hreflang="en" aria-current="page">EN</a><a href="ro/index.html" hreflang="ro" lang="ro">RO</a></p>
     <div class="search" role="search">
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/></svg>
@@ -52,11 +52,11 @@
 <p class="lede">Claude prepares a part for printing: it checks the model, finds the orientation with the least support, slices it in OrcaSlicer for the Bambu Lab H2D and takes it to the printer over the network or on a USB stick. For the Zortrax M300 it prepares the oriented STL, which you slice in Z-SUITE.</p>
 
 <figure class="hero">
-  <img src="img/orientari_en.webp" width="1267" height="651" alt="Four orientations of a test arch. The top row shows them from above, the bottom row from below; surfaces that need support are red, those on the bed green, the protected front face blue.">
+  <img src="img/orientations_en.webp" width="1267" height="651" alt="Four orientations of a test arch. The top row shows them from above, the bottom row from below; surfaces that need support are red, those on the bed green, the protected front face blue.">
   <figcaption>Orientations found for a test arch, with the front face (−Y) protected. Red = needs support, green = on the bed, blue = protected faces. The bottom row is seen from below. Option 4 is OrcaSlicer's auto-orient.</figcaption>
 </figure>
 
-<h2 id="ce-face">What it does and doesn't do</h2>
+<h2 id="scope">What it does and doesn't do</h2>
 <p>The MCP is a set of tools Claude uses while you talk to it. It has no window: you say what you want in the conversation, Claude picks the tool, runs it on your computer and shows you the result.</p>
 <ul>
   <li><strong>It does:</strong> check the model, look for the orientation with the least support (taking into account the faces that must come out clean and the load direction), cut parts that are too large, slice for the H2D with the official Bambu profiles, compare settings by time and grams, copy the file to a stick and talk to the printer on the local network.</li>
@@ -64,22 +64,22 @@
   <li><strong>Status (17 December 2026):</strong> checking, orienting, cutting, slicing and the stick have been tried. The network link with the H2D is written but has not run on the printer yet.</li>
 </ul>
 
-<h2 id="flux">The workflow, step by step</h2>
+<h2 id="workflow">The workflow, step by step</h2>
 <p>At each step Claude shows you the result and waits for your choice. You can skip steps: a simple part can go straight to slicing.</p>
 <ol class="flow">
   <li><b>Export the model</b><span>STL, OBJ, 3MF or PLY from Rhino, Blender or SolidCraft, in millimetres.</span></li>
-  <li><b>Check</b><span>Units, closed mesh, whether it fits, wall thickness. <code>verifica_model</code></span></li>
-  <li><b>Orient</b><span>Options with estimated support and a picture. You pick one. <code>orienteaza</code></span></li>
-  <li><b>Slice</b><span>Profile, layer, infill, support; real time and grams. <code>feliaza</code>, <code>compara_setari</code></span></li>
+  <li><b>Check</b><span>Units, closed mesh, whether it fits, wall thickness. <code>check_model</code></span></li>
+  <li><b>Orient</b><span>Options with estimated support and a picture. You pick one. <code>orient</code></span></li>
+  <li><b>Slice</b><span>Profile, layer, infill, support; real time and grams. <code>slice</code>, <code>compare_settings</code></span></li>
   <li><b>Take it to the printer</b><span>Network, USB stick or Z-SUITE, as the case may be.</span></li>
 </ol>
 <div class="ends">
-  <div><b>Over the network (H2D)</b><code>imprimanta_trimite_fisier</code>, then <code>imprimanta_porneste</code> once you confirm the file, plate and filament.</div>
-  <div><b>On a stick (H2D, no network)</b><code>copiaza_pe_stick</code>, then you start the print from the printer's file menu.</div>
-  <div><b>Zortrax M300</b>You open the oriented STL in Z-SUITE, export the <code>.zcode</code> and put it on the SD card (or <code>copiaza_pe_stick</code> copies it).</div>
+  <div><b>Over the network (H2D)</b><code>printer_upload</code>, then <code>printer_start</code> once you confirm the file, plate and filament.</div>
+  <div><b>On a stick (H2D, no network)</b><code>copy_to_usb</code>, then you start the print from the printer's file menu.</div>
+  <div><b>Zortrax M300</b>You open the oriented STL in Z-SUITE, export the <code>.zcode</code> and put it on the SD card (or <code>copy_to_usb</code> copies it).</div>
 </div>
 
-<h3 id="exemplu">An example conversation</h3>
+<h3 id="example">An example conversation</h3>
 <p class="say">Check C:\models\arch.stl for the H2D.</p>
 <p>Claude reports the dimensions, whether the model is closed and whether any walls are thinner than a 0.42 mm line.</p>
 <p class="say">Orient it with as little support as possible. Keep the front face (−Y) clean. Slice the options.</p>
@@ -88,29 +88,29 @@
 <p class="say">Put it on the stick.</p>
 <p>Claude copies the <code>.gcode.3mf</code>, checks the copy and tells you when you can remove the stick.</p>
 
-<h2 id="orientare">Orientation for minimal support</h2>
-<p>The <code>orienteaza</code> tool tries a few hundred orientations and keeps the best 3–4, plus OrcaSlicer's auto-orient as a reference.</p>
+<h2 id="orientation">Orientation for minimal support</h2>
+<p>The <code>orient</code> tool tries a few hundred orientations and keeps the best 3–4, plus OrcaSlicer's auto-orient as a reference.</p>
 <ol>
   <li>For each orientation it computes the area that slopes below the <strong>threshold angle</strong> (30° from horizontal by default, like the “threshold angle” in OrcaSlicer) and the support volume under it, stopped on the bed or on the part.</li>
   <li>It penalises support on <strong>protected faces</strong>, a protected face placed on the bed, a part standing on an edge or a vertex and, if you give one, a load that would pull the layers apart.</li>
-  <li>With <code>feliaza_variantele</code> it slices all of them with tree support and gives you the real time and grams.</li>
+  <li>With <code>slice_options</code> it slices all of them with tree support and gives you the real time and grams.</li>
 </ol>
 <p>On the test arch, slicing the options gave:</p>
 <div class="bars" id="bars"></div>
 <div class="tw"><table>
   <thead><tr><th>Parameter</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr><td><code>fete_protejate</code></td><td>Normal directions of the faces that must come out clean: <code>["-Y"]</code>, <code>["+X", "-Z"]</code> or <code>[[0, 0.7, 0.7]]</code>, in model coordinates. The tolerance is 25°.</td></tr>
-    <tr><td><code>prioritate</code></td><td><code>echilibrat</code> (balanced, default), <code>suport</code> (support), <code>calitate</code> (quality: guards the protected faces), <code>viteza</code> (speed: a low part), <code>rezistenta</code> (strength).</td></tr>
-    <tr><td><code>directie_incarcare</code></td><td>The side the part is loaded from, e.g. <code>"+Z"</code>. The orientation puts the force in the plane of the layers, where the part is stronger.</td></tr>
-    <tr><td><code>unghi_prag</code></td><td>The angle from horizontal below which a surface needs support. 30° by default.</td></tr>
-    <tr><td><code>feliaza_variantele</code></td><td>Slices each option in OrcaSlicer (H2D only).</td></tr>
+    <tr><td><code>protected_faces</code></td><td>Normal directions of the faces that must come out clean: <code>["-Y"]</code>, <code>["+X", "-Z"]</code> or <code>[[0, 0.7, 0.7]]</code>, in model coordinates. The tolerance is 25°.</td></tr>
+    <tr><td><code>priority</code></td><td><code>balanced</code> (default), <code>support</code>, <code>quality</code> (guards the protected faces), <code>speed</code> (a low part), <code>strength</code>.</td></tr>
+    <tr><td><code>load_direction</code></td><td>The side the part is loaded from, e.g. <code>"+Z"</code>. The orientation puts the force in the plane of the layers, where the part is stronger.</td></tr>
+    <tr><td><code>overhang_angle</code></td><td>The angle from horizontal below which a surface needs support. 30° by default.</td></tr>
+    <tr><td><code>slice_options</code></td><td>Slices each option in OrcaSlicer (H2D only).</td></tr>
   </tbody>
 </table></div>
-<p>When no orientation works well, <code>taie_model</code> cuts the part with a plane (a point and a normal, in mm) and closes the cuts. Each part is then oriented separately. For model pieces, a 45° chamfer instead of a fillet on the underside often removes the need for support without cutting.</p>
+<p>When no orientation works well, <code>cut_model</code> cuts the part with a plane (a point and a normal, in mm) and closes the cuts. Each part is then oriented separately. For model pieces, a 45° chamfer instead of a fillet on the underside often removes the need for support without cutting.</p>
 
-<h2 id="feliere">Slicing and settings</h2>
-<p><code>feliaza</code> writes a <code>.gcode.3mf</code> for the H2D with the official Bambu profiles from OrcaSlicer 2.5.4. Default: <strong>Bambu Lab H2D 0.4 nozzle</strong>, <strong>0.20mm Standard @BBL H2D</strong>, <strong>Bambu PLA Basic @BBL H2D</strong>, plate <strong>Textured PEI Plate</strong>. <code>profile_orca</code> gives the exact names of the other profiles.</p>
+<h2 id="slicing">Slicing and settings</h2>
+<p><code>slice</code> writes a <code>.gcode.3mf</code> for the H2D with the official Bambu profiles from OrcaSlicer 2.5.4. Default: <strong>Bambu Lab H2D 0.4 nozzle</strong>, <strong>0.20mm Standard @BBL H2D</strong>, <strong>Bambu PLA Basic @BBL H2D</strong>, plate <strong>Textured PEI Plate</strong>. <code>orca_profiles</code> gives the exact names of the other profiles.</p>
 <p>Any OrcaSlicer setting can be changed. The most used ones:</p>
 <div class="tw"><table>
   <thead><tr><th>Setting</th><th>Values</th><th>Effect</th></tr></thead>
@@ -127,46 +127,46 @@
     <tr><td><code>outer_wall_speed</code></td><td>mm/s</td><td>Slower = a cleaner outer wall.</td></tr>
   </tbody>
 </table></div>
-<p><code>compara_setari</code> slices the same model with several sets of settings and puts the time, grams and layers side by side. On the test arch (orientation option 1):</p>
+<p><code>compare_settings</code> slices the same model with several sets of settings and puts the time, grams and layers side by side. On the test arch (orientation option 1):</p>
 <div class="tw"><table>
   <thead><tr><th>Option</th><th>Settings</th><th>Time</th><th>Filament</th></tr></thead>
   <tbody>
-    <tr><td>fast</td><td>0.24mm Standard, lightning 8%</td><td>23 min</td><td>17.0 g</td></tr>
-    <tr><td>standard</td><td>0.20mm Standard</td><td>36 min</td><td>23.6 g</td></tr>
-    <tr><td>fine</td><td>0.12mm Fine, ironing, seam at the back</td><td>1 h 51 min</td><td>25.4 g</td></tr>
+    <tr><td>fast</td><td>0.24mm Standard, lightning 8%</td><td>28 min</td><td>17.0 g</td></tr>
+    <tr><td>standard</td><td>0.20mm Standard</td><td>41 min</td><td>23.5 g</td></tr>
+    <tr><td>fine</td><td>0.12mm Fine, ironing, seam at the back</td><td>1 h 56 min</td><td>25.4 g</td></tr>
   </tbody>
 </table></div>
 <p>The tree support styles, on the orientation with the most support (OrcaSlicer's auto-orient):</p>
 <div class="tw"><table>
   <thead><tr><th>Style</th><th>Time</th><th>Filament</th></tr></thead>
   <tbody>
-    <tr><td>organic (default)</td><td>1 h 21 min</td><td>35.8 g</td></tr>
-    <tr><td>tree_slim</td><td>1 h 05 min</td><td>33.8 g</td></tr>
-    <tr><td>tree_hybrid</td><td>1 h 05 min</td><td>33.8 g</td></tr>
-    <tr><td>tree_strong</td><td>1 h 22 min</td><td>44.7 g</td></tr>
+    <tr><td>organic (default)</td><td>1 h 26 min</td><td>35.7 g</td></tr>
+    <tr><td>tree_slim</td><td>1 h 10 min</td><td>33.8 g</td></tr>
+    <tr><td>tree_hybrid</td><td>1 h 10 min</td><td>33.8 g</td></tr>
+    <tr><td>tree_strong</td><td>1 h 27 min</td><td>44.6 g</td></tr>
   </tbody>
 </table></div>
-<h3 id="in-orca">Opening the job in OrcaSlicer</h3>
-<p><code>deschide_in_orca</code> takes the same models and settings as <code>feliaza</code>, writes an unsliced OrcaSlicer project (<code>…_proiect.3mf</code>, next to the sliced file) and opens it in the OrcaSlicer window. OrcaSlicer selects the Bambu system profiles (printer, process, filament) and applies the project's values on top, so the changed settings show as modified and you can change anything before slicing yourself. Ask for it as “open it in Orca”.</p>
+<h3 id="open-in-orca">Opening the job in OrcaSlicer</h3>
+<p><code>open_in_orca</code> takes the same models and settings as <code>slice</code>, writes an unsliced OrcaSlicer project (<code>…_project.3mf</code>, next to the sliced file) and opens it in the OrcaSlicer window. OrcaSlicer selects the Bambu system profiles (printer, process, filament) and applies the project's values on top, so the changed settings show as modified and you can change anything before slicing yourself. Ask for it as “open it in Orca”.</p>
 
-<h2 id="imprimanta">Connecting to the printer</h2>
-<h3 id="stick">On a USB stick (works without a network)</h3>
+<h2 id="printer">Connecting to the printer</h2>
+<h3 id="usb">On a USB stick (works without a network)</h3>
 <p>The H2D needs a USB stick inserted anyway, to receive files and start prints over the network. The stick is not in the box: USB 2.0 or newer, writing faster than 10 MB/s, FAT32 or exFAT, a single one, no hub.</p>
 <ol>
-  <li><code>stickuri_usb</code> lists the connected sticks and whether they work in the H2D.</li>
-  <li><code>copiaza_pe_stick</code> puts the file in the root of the stick and compares the copy with the original (SHA-256). For a 3MF it also checks that the archive is whole and sliced. It won't overwrite an existing file without your consent.</li>
-  <li><code>scoate_stick</code> (or <code>scoate_dupa</code>) ejects it safely from Windows.</li>
+  <li><code>usb_drives</code> lists the connected sticks and whether they work in the H2D.</li>
+  <li><code>copy_to_usb</code> puts the file in the root of the stick and compares the copy with the original (SHA-256). For a 3MF it also checks that the archive is whole and sliced. It won't overwrite an existing file without your consent.</li>
+  <li><code>eject_usb</code> (or <code>eject_after</code>) ejects it safely from Windows.</li>
   <li>At the printer, you start the file from the file menu on the screen.</li>
 </ol>
-<h3 id="retea">Over the network</h3>
+<h3 id="network">Over the network</h3>
 <ol>
   <li>On the printer: <strong>Settings → Network</strong>, turn on <strong>LAN Mode</strong> and <strong>Developer Mode</strong>. Without Developer Mode the firmware refuses start, pause and stop. In Developer Mode the printer no longer works through the cloud or from the Bambu Handy app.</li>
   <li>The printer and the laptop on the same network: a router, a small travel router without internet, or the phone's hotspot (on 2.4 GHz).</li>
-  <li>In <code>config.json</code>, under <code>bambu</code>: <code>ip</code>, <code>serial</code> and <code>cod_acces</code> (Access Code), all from the printer's screen.</li>
-  <li><span class="say in">What is the printer doing?</span> → <code>imprimanta_stare</code>: progress, time left, temperatures, errors, AMS.</li>
+  <li>In <code>config.json</code>, under <code>bambu</code>: <code>ip</code>, <code>serial</code> and <code>access_code</code> (Access Code), all from the printer's screen.</li>
+  <li><span class="say in">What is the printer doing?</span> → <code>printer_status</code>: progress, time left, temperatures, errors, AMS.</li>
 </ol>
-<p class="note">Starting (<code>imprimanta_porneste</code>), pausing and stopping (<code>imprimanta_comanda</code>) move a real machine. Claude calls them only after you confirm the file, plate and filament, or the action, in the chat.</p>
-<h3 id="fara-semnal">No network and no signal</h3>
+<p class="note">Starting (<code>printer_start</code>), pausing and stopping (<code>printer_command</code>) move a real machine. Claude calls them only after you confirm the file, plate and filament, or the action, in the chat.</p>
+<h3 id="no-signal">No network and no signal</h3>
 <ul>
   <li><strong>Phone hotspot:</strong> works if the phone lets devices see each other. If not, the phone gives the laptop internet over USB and the laptop runs a Windows hotspot that the printer joins.</li>
   <li><strong>No signal in the room:</strong> a 4G router with an outdoor antenna at the window or on the roof often gets a signal where the phone doesn't. Otherwise: a long cable or powerline adapters from a room with internet.</li>
@@ -174,58 +174,58 @@
 </ul>
 
 <h2 id="zortrax">Zortrax M300</h2>
-<p>Z-SUITE has no command line and writes its own format (<code>.zcode</code>), so slicing stays in Z-SUITE. Here you use <code>verifica_model</code> and <code>orienteaza</code> with <code>imprimanta_cheie: "m300"</code> (300 × 300 × 300 mm build volume). The rotated STL opens in Z-SUITE, which keeps the orientation. On the Zortrax, supports are made of the same material and are hard to remove, so orientation matters even more.</p>
+<p>Z-SUITE has no command line and writes its own format (<code>.zcode</code>), so slicing stays in Z-SUITE. Here you use <code>check_model</code> and <code>orient</code> with <code>printer: "m300"</code> (300 × 300 × 300 mm build volume). The rotated STL opens in Z-SUITE, which keeps the orientation. On the Zortrax, supports are made of the same material and are hard to remove, so orientation matters even more.</p>
 
-<h2 id="unelte">All the tools</h2>
-<p>The tool and parameter names are in Romanian, as Claude calls them; you never type them yourself.</p>
+<h2 id="all-tools">All the tools</h2>
+<p>Claude calls the tools by these names; you never type them yourself.</p>
 <div class="tw"><table>
   <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
   <tbody id="tools"></tbody>
 </table></div>
 
 <h2 id="config">Configuration</h2>
-<p>Everything lives in <code>print-mcp\config.json</code>, created on the first run from <code>config.exemplu.json</code>. Changes apply on the next call, without a restart.</p>
+<p>Everything lives in <code>print-mcp\config.json</code>, created on the first run from <code>config.example.json</code>. Changes apply on the next call, without a restart.</p>
 <div class="tw"><table>
   <thead><tr><th>Key</th><th>Role</th></tr></thead>
   <tbody>
-    <tr><td><code>imprimanta_implicita</code></td><td>Default printer: <code>h2d</code> or <code>m300</code>.</td></tr>
-    <tr><td><code>imprimante.h2d.orca</code></td><td>The default profiles (printer, process, filament) and the plate.</td></tr>
-    <tr><td><code>imprimante.*.volum_mm</code></td><td>The volume the part must fit in.</td></tr>
-    <tr><td><code>imprimante.*.unghi_prag</code></td><td>The support threshold angle used when orienting.</td></tr>
-    <tr><td><code>bambu</code></td><td><code>ip</code>, <code>serial</code>, <code>cod_acces</code>; <code>prefix_url</code> (<code>file:///sdcard/</code>, otherwise <code>ftp:///</code>); <code>folder_ftp</code>.</td></tr>
+    <tr><td><code>default_printer</code></td><td>Default printer: <code>h2d</code> or <code>m300</code>.</td></tr>
+    <tr><td><code>printers.h2d.orca</code></td><td>The default profiles (printer, process, filament) and the plate.</td></tr>
+    <tr><td><code>printers.*.build_volume_mm</code></td><td>The volume the part must fit in.</td></tr>
+    <tr><td><code>printers.*.overhang_angle</code></td><td>The support threshold angle used when orienting.</td></tr>
+    <tr><td><code>bambu</code></td><td><code>ip</code>, <code>serial</code>, <code>access_code</code>; <code>url_prefix</code> (<code>file:///sdcard/</code>, otherwise <code>ftp:///</code>); <code>ftp_folder</code>.</td></tr>
   </tbody>
 </table></div>
 <p>Results are written next to the model, in the <code>print\</code> folder: the rotated STLs, the orientation picture and the <code>.gcode.3mf</code> files.</p>
 
-<h2 id="probleme">Common problems</h2>
+<h2 id="troubleshooting">Common problems</h2>
 <dl>
   <dt><strong>The model is a few millimetres long.</strong></dt>
-  <dd>It was exported in metres. Ask for the check or the orientation with <code>scara: 1000</code> (or 10 for centimetres).</dd>
+  <dd>It was exported in metres. Ask for the check or the orientation with <code>scale: 1000</code> (or 10 for centimetres).</dd>
   <dt><strong>“The model is not closed”.</strong></dt>
   <dd>The export has holes or loose faces. Repair it in the modelling program (Rhino: <code>ShowEdges</code> → naked edges) and export again.</dd>
   <dt><strong>OrcaSlicer refuses to slice: “Cool Plate does not support filament”.</strong></dt>
-  <dd>The plate doesn't work with the material. The default plate is Textured PEI; give another one with <code>setari_proces: {"curr_bed_type": "…"}</code>.</dd>
+  <dd>The plate doesn't work with the material. The default plate is Textured PEI; give another one with <code>process_settings: {"curr_bed_type": "…"}</code>.</dd>
   <dt><strong>New tools don't show up.</strong></dt>
   <dd>The MCP loads when the session starts. Open a new Claude session.</dd>
   <dt><strong>The printer refuses the connection.</strong></dt>
   <dd>Check LAN Mode, the access code (compare it with the one on the printer's screen) and that the laptop is on the same network.</dd>
   <dt><strong>Starting can't find the file.</strong></dt>
-  <dd>The stick isn't in the printer or the path differs: change <code>prefix_url</code> to <code>ftp:///</code>.</dd>
+  <dd>The stick isn't in the printer or the path differs: change <code>url_prefix</code> to <code>ftp:///</code>.</dd>
 </dl>
 
-<h2 id="instalare">Installation and profiles</h2>
+<h2 id="install">Installation and profiles</h2>
 <p>The MCP runs on Windows. One command in PowerShell installs whatever is missing (Git, Python 3.11, OrcaSlicer 2.5.4 and Claude Code, through winget), downloads the MCP to <code>%USERPROFILE%\3Dprint-mcp</code>, sets up its Python environment in <code>.venv</code>, fetches the Bambu profiles, registers it with Claude Code as <strong>print</strong> and runs the test:</p>
-<pre><code>irm https://raw.githubusercontent.com/raduandrei-source/3Dprint-mcp/main/instaleaza.ps1 | iex</code></pre>
+<pre><code>irm https://raw.githubusercontent.com/raduandrei-source/3Dprint-mcp/main/install.ps1 | iex</code></pre>
 <p>Then open a new Claude Code session. The script can be run again at any time: it skips what is already installed. To install into another folder:</p>
-<pre><code>&amp; ([scriptblock]::Create((irm https://raw.githubusercontent.com/raduandrei-source/3Dprint-mcp/main/instaleaza.ps1))) -Folder "D:\3Dprint-mcp"</code></pre>
-<p>From the command line, OrcaSlicer 2.5 doesn't apply the system profiles: it keeps the names but uses generic values (a 200 × 200 bed, the wrong start G-code). That is why the MCP reads the original JSON profiles from <code>profile\_sursa</code> (the OrcaSlicer repository, version 2.5.4) and gives the slicer complete profiles. When you update OrcaSlicer, run the install script again: it reads the installed version and fetches the matching profiles.</p>
+<pre><code>&amp; ([scriptblock]::Create((irm https://raw.githubusercontent.com/raduandrei-source/3Dprint-mcp/main/install.ps1))) -Folder "D:\3Dprint-mcp"</code></pre>
+<p>From the command line, OrcaSlicer 2.5 doesn't apply the system profiles: it keeps the names but uses generic values (a 200 × 200 bed, the wrong start G-code). That is why the MCP reads the original JSON profiles from <code>profiles\_source</code> (the OrcaSlicer repository, version 2.5.4) and gives the slicer complete profiles. When you update OrcaSlicer, run the install script again: it reads the installed version and fetches the matching profiles.</p>
 <p>The end-to-end test, which builds a test arch and goes through every tool except the printer:</p>
-<pre><code>.venv\Scripts\python.exe teste\proba.py</code></pre>
+<pre><code>.venv\Scripts\python.exe tests\smoke_test.py</code></pre>
 </article>
 </main>
 
 <a class="totop" href="#top" aria-label="Back to top" title="Back to top"><span aria-hidden="true">↑</span> Top</a>
 
-<script src="ghid.js"></script>
+<script src="guide.js"></script>
 </body>
 </html>
