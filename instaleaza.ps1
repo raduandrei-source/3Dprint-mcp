@@ -143,9 +143,9 @@ $sursa = Join-Path $rad "profile\_sursa"
 $eticheta = "v$orcaVer"
 if (Test-Path (Join-Path $sursa ".git")) {
     Invoke-Nativ "Aducerea profilurilor" { git -C $sursa fetch --depth 1 origin tag $eticheta }
-    Invoke-Nativ "Schimbarea versiunii profilurilor" { git -C $sursa checkout -q $eticheta }
+    Invoke-Nativ "Schimbarea versiunii profilurilor" { git -c advice.detachedHead=false -C $sursa checkout -q $eticheta }
 } else {
-    Invoke-Nativ "Descarcarea profilurilor" { git clone -q --depth 1 --branch $eticheta --filter=blob:none --sparse https://github.com/OrcaSlicer/OrcaSlicer.git $sursa }
+    Invoke-Nativ "Descarcarea profilurilor" { git -c advice.detachedHead=false clone -q --depth 1 --branch $eticheta --filter=blob:none --sparse https://github.com/OrcaSlicer/OrcaSlicer.git $sursa }
     Invoke-Nativ "Alegerea profilurilor Bambu" { git -C $sursa sparse-checkout set --no-cone /resources/profiles/BBL/ /resources/profiles/BBL.json }
 }
 Write-Ok $sursa
